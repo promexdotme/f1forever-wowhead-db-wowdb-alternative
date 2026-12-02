@@ -1,0 +1,75 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cff45d9dfF1 Forever|r |cffc4b5fdby Sarcasm|r
+## Notes: Type /f1 to open. F1 already bound? Settings & Credits > Change keybinding, or Options > AddOns > F1 Forever.
+## Author: Sarcasm
+## IconTexture: Interface\AddOns\F1Forever\Media\Icon.tga
+## Version: 10.2.1
+## LoadSavedVariablesFirst: 1
+## SavedVariablesPerCharacter: F1Forever_Character
+## SavedVariables: ForeverDB_Config, ForeverDB_Favorites, F1Forever_Inventory, F1Forever_Market
+
+Bootstrap.lua
+Locale.lua
+Locales/deDE.lua
+Locales/esES.lua
+Locales/esMX.lua
+Locales/frFR.lua
+Locales/koKR.lua
+Locales/ptBR.lua
+Locales/ruRU.lua
+Locales/zhCN.lua
+Locales/zhTW.lua
+TipLinks.lua
+Data\Items.lua
+Data\ItemClasses.lua
+Data\NPCs.lua
+Data\Quests.lua
+Data\QuestSidebar.lua
+Data\LibraryBooks.lua
+Data\Discoveries.lua
+Data\Fish.lua
+Data\CrateBundles.lua
+Data\CampBlueprints.lua
+Data\StorageBags.lua
+Data\CraftsmanWrits.lua
+Data\QuestComments.lua
+Data\QuestTipLinks.lua
+CommentLocales/deDE.lua
+CommentLocales/esES.lua
+CommentLocales/esMX.lua
+CommentLocales/frFR.lua
+CommentLocales/koKR.lua
+CommentLocales/ptBR.lua
+CommentLocales/ruRU.lua
+CommentLocales/zhCN.lua
+CommentLocales/zhTW.lua
+Data\QuestTips.lua
+Data\QuestGuide.lua
+Data\Objects.lua
+Data\Recipes.lua
+Data\RecipeQuestRoutes.lua
+Data\Edges.lua
+Data\Journal.lua
+Data\GearCollections.lua
+Data\JournalOffers.lua
+Data\JournalVisuals.lua
+Data\Attunements.lua
+Data\Maps.lua
+Data\ArticleTalents.lua
+Data\SpecGear.lua
+Data\RankedGear.lua
+Data\CapConsumables.lua
+Guides.lua
+Model.lua
+UI.lua
+Data\StatProfiles.lua
+Data\ItemProcs.lua
+Inventory.lua
+Market.lua
+CatEstimate.lua
+ProbeRanks.lua
+UpgradeCheck.lua
+ItemProbe.lua
+QuestHover.lua
+Runtime.lua

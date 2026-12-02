@@ -1,0 +1,39 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: F1 Comments
+## IconTexture: Interface\AddOns\F1Comments\Media\Icon.tga
+## Author: Sarcasm
+## Version: 10.1.10
+## X-F1Forever-Source-Version: 10.2.1
+## Notes: Reviewed quest tips and verified locations for WoW Forever.
+## OptionalDeps: F1Forever
+## LoadSavedVariablesFirst: 1
+## SavedVariables: F1CommentsDB
+
+Bootstrap.lua
+Locale.lua
+Locales/deDE.lua
+Locales/esES.lua
+Locales/esMX.lua
+Locales/frFR.lua
+Locales/koKR.lua
+Locales/ptBR.lua
+Locales/ruRU.lua
+Locales/zhCN.lua
+Locales/zhTW.lua
+TipLinks.lua
+Data\QuestTipLinks.lua
+Data\QuestComments.lua
+CommentLocales/deDE.lua
+CommentLocales/esES.lua
+CommentLocales/esMX.lua
+CommentLocales/frFR.lua
+CommentLocales/koKR.lua
+CommentLocales/ptBR.lua
+CommentLocales/ruRU.lua
+CommentLocales/zhCN.lua
+CommentLocales/zhTW.lua
+Data\TipTitles.lua
+Data\Maps.lua
+QuestHover.lua
+Comments.lua

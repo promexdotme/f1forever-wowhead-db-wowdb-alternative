@@ -1,17 +1,90 @@
 local _, A = ...
 local D = A.Data
-A.index = {}
+-- Direct numeric lookup by entity type. Only recently visited lists stay expanded.
+local lists, recent, cursor = {}, {}, 1
+function A.EdgesFor(kind,id)
+    local group = D.Adjacency[kind]
+    local bytes = group and group[id]
+    if not bytes then return end
+    local result = lists[bytes]
+    if result then return result end
+    result = {}
+    local ordinal, delta, scale = 0, 0, 1
+    for i=1,#bytes do
+        local digit = bytes:byte(i)-32
+        delta = delta + (digit%32)*scale
+        if digit < 32 then
+            ordinal = ordinal + delta
+            result[#result+1] = ordinal
+            delta, scale = 0, 1
+        else
+            scale = scale*32
+        end
+    end
+    local expired = recent[cursor]
+    if expired then lists[expired] = nil end
+    recent[cursor], lists[bytes] = bytes, result
+    cursor = cursor % 128 + 1
+    return result
+end
+A.index = setmetatable({}, {__index=function(_,key)
+    local kind,id=key:match("^(%a+):(%d+)$")
+    if kind then return A.EdgesFor(kind,tonumber(id)) end
+end})
 function A.Key(kind,id) return kind .. ":" .. tostring(id) end
 function A.Entity(kind,id) return D[A.kindTable[kind] or ""] and D[A.kindTable[kind]][id] end
+-- The companion is loaded only when an item search needs it. WoW retains
+-- loaded addon data until logout or /reload.
+local function loadItemNames()
+    if not F1Forever_ItemNameIndex then
+        local loadAddon = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+        if loadAddon then loadAddon("F1Forever_ItemNames") end
+    end
+    return F1Forever_ItemNameIndex
+end
+local function storedItemName(id)
+    local index = F1Forever_ItemNameIndex
+    return index and index.names and index.names[id]
+end
+local function displayItemName(id, english)
+    local name = storedItemName(id)
+    if name then return name end
+    if C_Item and C_Item.IsItemDataCachedByID and C_Item.GetItemInfo and C_Item.IsItemDataCachedByID(id) then
+        return C_Item.GetItemInfo(id) or english
+    end
+    return english
+end
+local function itemTerms(query, index)
+    if not index then return end
+    local folded = query:gsub("[A-Z]", string.lower):gsub("[\194-\244][\128-\191]*", index.fold)
+    local terms = {}
+    for word in folded:gmatch("%S+") do terms[#terms+1] = word end
+    return terms, folded
+end
+local function aliasMatches(id, terms, index)
+    local aliases = index and index.aliases[id]
+    if not aliases or not terms or not terms[1] then return false end
+    if not aliases:find(terms[1], 1, true) then return false end
+    if #terms == 1 then return true end
+    for name in aliases:gmatch("[^\n]+") do
+        local matches = true
+        for _, term in ipairs(terms) do
+            if not name:find(term, 1, true) then matches = false; break end
+        end
+        if matches then return true end
+    end
+    return false
+end
 function A.Name(kind,id)
     local e = A.Entity(kind,id)
+    if kind=="item" and e then return displayItemName(id,e.name) end
     return e and e.name or (kind .. " #" .. tostring(id))
 end
 function A.Item(id)
     local e = D.Items[id] or {}
     local name,link,quality,_,_,_,_,_,_,icon
     if C_Item and C_Item.GetItemInfo then name,link,quality,_,_,_,_,_,_,icon = C_Item.GetItemInfo(id) end
-    return name or e.name or ("Item #"..id), link or ("item:"..id), quality or e.quality or 1, icon or e.icon or 134400
+    return name or storedItemName(id) or e.name or ("Item #"..id), link or ("item:"..id), quality or e.quality or 1, icon or e.icon or 134400
 end
 function A.Label(kind,id)
     if kind=="item" then
@@ -38,15 +111,8 @@ function A.InitializeModel()
     if ForeverDB_Config.showAlliance == nil then ForeverDB_Config.showAlliance = true end
     if ForeverDB_Config.showHorde == nil then ForeverDB_Config.showHorde = true end
     ForeverDB_Favorites = ForeverDB_Favorites or {nextID=2,lists={{id=1,name="My Favorites",entries={}}}}
-    A.index={}
     A.professionCatalogs={}
     A.questLinks=nil
-    for n=1,D.Graph.count do
-        local ft,fi,tt,ti=A.Edge(n)
-        local a,b=A.Key(ft,fi),A.Key(tt,ti)
-        A.index[a]=A.index[a] or {}; table.insert(A.index[a],n)
-        if a~=b then A.index[b]=A.index[b] or {}; table.insert(A.index[b],n) end
-    end
 end
 function A.RelationMatches(n,kind,id,filter)
     local ft,fi,tt,ti,relation=A.Edge(n)
@@ -56,55 +122,96 @@ function A.RelationMatches(n,kind,id,filter)
     if filter=="Vendors" then return relation=="Sells" end
     if filter=="Contained in" then return relation=="Contains" and incoming end
     if filter=="Contains" then return relation=="Contains" and not incoming end
+    if filter=="Quest items" then return relation=="QuestItem" or relation=="Provides" or relation=="Starts" end
+    if filter=="Quest rewards" then return relation=="Rewards" end
     if filter=="Quests" then return ft=="quest" or tt=="quest" end
     if filter=="Crafted by" then return relation=="Crafts" and incoming end
     if filter=="Creates" then return relation=="Crafts" and not incoming end
     if filter=="Reagents" then return relation=="Reagent" and incoming end
     if filter=="Used for" then return relation=="Reagent" and not incoming end
-    if filter=="Learned from" then return relation=="Teaches" or relation=="CraftingTeacher" end
+    if filter=="Teaches recipe" then return relation=="Teaches" and not incoming end
+    if filter=="Learned from" then return relation=="CraftingTeacher" or (relation=="Teaches" and (kind~="item" or incoming)) end
     return false
 end
 function A.RelationshipTabs(kind,id)
     local groups={"All","Drops","Vendors","Contained in","Contains","Quests","Crafted by","Creates","Used for","Reagents","Learned from"}
+    if kind=="item" then groups={"All","Quest items","Quest rewards","Contained in","Contains","Crafted by","Used for","Teaches recipe","Learned from","Vendors","Drops"} end
     local labels=kind=="item" and {Drops="Dropped by",Vendors="Sold by",Quests="Quest links",["Crafted by"]="Created by",["Used for"]="Reagent for",["Learned from"]="Taught by"} or {}
     local out={}
     for _,group in ipairs(groups) do
         local count=0
-        for _,n in ipairs(A.index[A.Key(kind,id)] or {}) do if A.RelationMatches(n,kind,id,group) then count=count+1 end end
+        for _,n in ipairs(A.EdgesFor(kind,id) or {}) do if A.RelationMatches(n,kind,id,group) then count=count+1 end end
         if count>0 then out[#out+1]={value=group,label=(labels[group] or group).." ("..count..")",count=count} end
     end
     return out
 end
 function A.RelationLabel(relation,incoming)
-    local labels={CraftingTeacher={"Teaches crafting of: ","Recipe taught by: "},Drops={"Drops: ","Dropped by: "},Sells={"Sells: ","Sold by: "},Contains={"Contains: ","Contained in: "},Rewards={"Rewards: ","Quest reward: "},Starts={"Starts quest: ","Quest giver: "},Ends={"Completes quest: ","Turn in to: "},Crafts={"Creates: ","Crafted by: "},Reagent={"Used for: ","Reagent: "},Teaches={"Teaches: ","Learned from: "}}
+    local labels={QuestItem={"Needed for: ","Quest item: "},CraftingTeacher={"Teaches crafting of: ","Recipe taught by: "},Drops={"Drops: ","Dropped by: "},Sells={"Sells: ","Sold by: "},Contains={"Contains: ","Contained in: "},Provides={"Provides on accept: ","Provided for: "},Rewards={"Rewards: ","Quest reward: "},Starts={"Starts quest: ","Quest giver: "},Ends={"Completes quest: ","Turn in to: "},Crafts={"Creates: ","Crafted by: "},Reagent={"Used for: ","Reagent: "},Teaches={"Teaches: ","Learned from: "}}
     local pair=labels[relation]; return pair and pair[incoming and 2 or 1] or (relation..": ")
 end
 function A.ValidPoint(x,y)
     return type(x)=="number" and type(y)=="number" and x==x and y==y and x>=0 and x<=100 and y>=0 and y<=100
 end
-function A.NPCLocation(id,mapID)
-    local e=A.Entity("npc",id); if not e then return end
+function A.EntityLocation(kind,id,mapID)
+    local e=A.Entity(kind,id); if not e then return end
     local zones={}; for area in pairs(e.spawns or {}) do zones[#zones+1]=area end; table.sort(zones)
     for _,area in ipairs(zones) do
         for _,p in ipairs(e.spawns[area]) do if A.ValidPoint(p[1],p[2]) and D.Maps[area] and (not mapID or D.Maps[area]==mapID) then return area,p[1],p[2] end end
     end
 end
+function A.NPCLocation(id,mapID)
+    return A.EntityLocation("npc",id,mapID)
+end
 function A.NameMatches(name,query,id)
     query=string.lower((query or ""):match("^%s*(.-)%s*$"))
     if query=="" then return true end
     if tonumber(query) then return id==tonumber(query) end
-    name=string.lower(name or "")
+    name=string.lower(name or ""):gsub("’", "'"):gsub("‘", "'")
+    query=query:gsub("’", "'"):gsub("‘", "'")
     for term in query:gmatch("%S+") do if not name:find(term,1,true) then return false end end
     return true
 end
+local lastItemQuery, lastIndex, lastTerms, lastFolded
+local function searchAliases(query)
+    local index=loadItemNames()
+    if query~=lastItemQuery or index~=lastIndex then
+        lastTerms,lastFolded=itemTerms(query,index)
+        lastItemQuery,lastIndex=query,index
+    end
+    return index,lastTerms,lastFolded
+end
+function A.ItemNameMatches(id,query)
+    if A.NameMatches(A.Name("item",id),query,id) then return true end
+    if tonumber(query) then return false end
+    local index,terms=searchAliases(query)
+    return aliasMatches(id,terms,index)
+end
 function A.Search(kind,query,gear)
-    local found={}; query=string.lower(query or "")
-    for id,e in pairs(D[A.kindTable[kind]] or {}) do
-        if (not gear or (e.slot or 0)>0) and A.NameMatches(e.name,query,id) then
-            found[#found+1]={id=id,kind=kind,name=e.name}
+    local found={}; query=query or ""
+    local entities=D[A.kindTable[kind]] or {}
+    local numericID=tonumber(query)
+    local index, terms, folded
+    if kind=="item" then
+        local locale=GetLocale and GetLocale() or "enUS"
+        if (not numericID and query:find("%S")) or (locale~="enUS" and locale~="enGB") then
+            index,terms,folded=searchAliases(query)
         end
     end
-    table.sort(found,function(a,b) if a.name==b.name then return a.id<b.id end return a.name<b.name end)
+    if numericID then
+        local entity=entities[numericID]
+        if entity and (not gear or (entity.slot or 0)>0) then
+            found[1]={id=numericID,kind=kind,name=A.Name(kind,numericID)}
+        end
+        return found
+    end
+    for id,e in pairs(entities) do
+        if (not gear or (e.slot or 0)>0) and (A.NameMatches(e.name,query,id) or aliasMatches(id,terms,index)) then
+            local aliases=index and index.aliases[id]
+            local exactAlias=aliases and folded~="" and ("\n"..aliases.."\n"):find("\n"..folded.."\n",1,true)~=nil
+            found[#found+1]={id=id,kind=kind,name=A.Name(kind,id),exactAlias=exactAlias or false}
+        end
+    end
+    table.sort(found,function(a,b) if a.exactAlias~=b.exactAlias then return a.exactAlias end; if a.name==b.name then return a.id<b.id end return a.name<b.name end)
     return found
 end
 function A.NewList(name)
@@ -177,12 +284,12 @@ function A.Matches(kind,id,filter,quality,slot)
     if filter=="Not completed" then return not A.QuestDone(id) end
     local relations={Drops="Drops",Vendors="Sells",Containers="Contains",Quests="Rewards"}
     local wanted=relations[filter]
-    if filter=="Quests" and (kind=="npc" or kind=="object") then
-        for _,n in ipairs(A.index[A.Key(kind,id)] or {}) do local _,_,tt=A.Edge(n); if tt=="quest" then return true end end
+    if filter=="Quests" and (kind=="npc" or kind=="object" or kind=="item") then
+        for _,n in ipairs(A.EdgesFor(kind,id) or {}) do if A.RelationMatches(n,kind,id,"Quests") then return true end end
         return false
     end
     if wanted then
-        for _,n in ipairs(A.index[A.Key(kind,id)] or {}) do local _,_,_,_,rel=A.Edge(n); if rel==wanted then return true end end
+        for _,n in ipairs(A.EdgesFor(kind,id) or {}) do local _,_,_,_,rel=A.Edge(n); if rel==wanted then return true end end
         return false
     end
     return true
@@ -200,7 +307,7 @@ function A.ProfessionSuppliers(profession)
         end
     end
     for item in pairs(materials) do
-        for _,edge in ipairs(A.index[A.Key("item",item)] or {}) do
+        for _,edge in ipairs(A.EdgesFor("item",item) or {}) do
             local ft,fi,tt,ti,k=A.Edge(edge)
             if k=="Sells" and ft=="npc" and tt=="item" and ti==item then sellers[fi]=true end
         end
@@ -221,6 +328,30 @@ function A.ProfessionNPCArea(npc,mapID)
     end
 end
 
+-- Skill ranges and destinations checked against the saved WoW-Professions Forever guides.
+A.GatheringRoutes={
+    Mining={
+        {1,65,"Bring a mining pick and mine copper in your starting zone."},
+        {65,125,"Mine tin in the Wetlands or Silverpine Forest."},
+        {125,175,"Mine iron in Arathi Highlands or Thousand Needles."},
+        {175,245,"Mine mithril in the Hinterlands or Tanaris. Truesilver becomes available at 230."},
+        {245,275,"Look for small thorium veins in Felwood or Un'Goro Crater."},
+        {275,300,"Mine rich thorium in Winterspring, Burning Steppes or Un'Goro Crater."}},
+    Herbalism={
+        {1,70,"Pick Peacebloom and Silverleaf in a starting zone. Add Earthroot at 15."},
+        {70,115,"Look for Mageroyal and Briarthorn in Silverpine Forest, Loch Modan or Darkshore."},
+        {115,170,"Gather in Hillsbrad Foothills or Stonetalon Mountains. Add Kingsblood at 125 and Liferoot at 150."},
+        {170,205,"Gather Goldthorn in Arathi Highlands or Stranglethorn Vale. Add Khadgar's Whisker at 185."},
+        {205,230,"Train Artisan before travelling to Tanaris or Searing Gorge for Purple Lotus and Firebloom."},
+        {230,270,"Gather Sungrass in the Hinterlands. The caves also hold Ghost Mushrooms, which require 245."},
+        {270,300,"Gather in Felwood for Dreamfoil, Gromsblood and other high-skill herbs."}},
+    Skinning={
+        {1,75,"Buy a skinning knife and skin beasts in your starting zone."},
+        {75,150,"Train Journeyman. One route follows beasts in Loch Modan to 130, then moves to the Wetlands."},
+        {150,225,"Skin yetis at Foothill Caverns in Hillsbrad, or beasts around the Rotting Orchard in Duskwood."},
+        {225,280,"Train Artisan and skin yetis in Feral Scar Vale, southern Feralas."},
+        {280,300,"Skin Diemetradons and Pterrordaxes west of Marshal's Refuge in Un'Goro Crater."}}
+}
 function A.ProfessionCatalog(profession)
     A.professionCatalogs=A.professionCatalogs or {}
     if A.professionCatalogs[profession] then return A.professionCatalogs[profession] end
@@ -243,7 +374,7 @@ function A.ProfessionCatalog(profession)
     end
     for id,n in pairs(D.NPCs) do if n.trainerProfession==profession then c.trainers[id]=true end end
     for id in pairs(c.manuals) do
-        for _,n in ipairs(A.index[A.Key("item",id)] or {}) do
+        for _,n in ipairs(A.EdgesFor("item",id) or {}) do
             local ft,fi,tt,ti,k=A.Edge(n)
             if tt=="item" and ti==id then
                 if k=="Sells" and ft=="npc" then c.vendors[fi]=true
@@ -288,6 +419,49 @@ function A.BuildQuestLinks()
     for _,index in ipairs({before,after}) do for _,rows in pairs(index) do table.sort(rows,function(a,b) if a.id==b.id then return a.kind<b.kind end;return a.id<b.id end) end end
     A.questLinks={before=before,after=after}
     return A.questLinks
+end
+-- Lay out the connected chain in dependency order. Character status and the
+-- selected row affect presentation only. Shared follow-ups get a single row.
+function A.QuestChainRows(anchor)
+    local links=A.questLinks or A.BuildQuestLinks()
+    local ids,member={anchor},{[anchor]=true}
+    local index=1
+    while index<=#ids do
+        local id=ids[index]
+        for _,adj in ipairs({links.before,links.after}) do
+            for _,edge in ipairs(adj[id] or {}) do
+                if D.Quests[edge.id] and not member[edge.id] then
+                    member[edge.id]=true;ids[#ids+1]=edge.id
+                end
+            end
+        end
+        index=index+1
+    end
+    table.sort(ids)
+    local pending,depth,placed,rows={},{},{},{}
+    for _,id in ipairs(ids) do
+        pending[id]=0
+        for _,edge in ipairs(links.before[id] or {}) do
+            if member[edge.id] then pending[id]=pending[id]+1 end
+        end
+    end
+    local function place(id)
+        if placed[id] then return end
+        placed[id]=true
+        rows[#rows+1]={id=id,depth=depth[id] or 0}
+        for _,edge in ipairs(links.after[id] or {}) do
+            local child=edge.id
+            if member[child] and not placed[child] then
+                depth[child]=math.max(depth[child] or 0,(depth[id] or 0)+1)
+                pending[child]=pending[child]-1
+                if pending[child]==0 then place(child) end
+            end
+        end
+    end
+    for _,id in ipairs(ids) do if pending[id]==0 then place(id) end end
+    -- Contradictory source links can form a cycle. Keep every quest reachable.
+    for _,id in ipairs(ids) do if not placed[id] then place(id) end end
+    return rows
 end
 function A.QuestTrace(id,limit)
     local links=A.questLinks or A.BuildQuestLinks()
@@ -374,7 +548,7 @@ function A.DungeonQuestRoots(name)
 end
 function A.QuestItemRewards(id)
     local ids,seen={},{}
-    for _,n in ipairs(A.index[A.Key("quest",id)] or {}) do
+    for _,n in ipairs(A.EdgesFor("quest",id) or {}) do
         local ft,fi,tt,ti,k=A.Edge(n)
         if ft=="quest" and fi==id and tt=="item" and k=="Rewards" and not seen[ti] then seen[ti]=true;ids[#ids+1]=ti end
     end

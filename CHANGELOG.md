@@ -1,3 +1,10 @@
+# F1 Forever 10.2.1
+
+- Updated the BiS lists and talent builds from the Forever class guides. Gear appears in guide order, and item tooltips show the class, specialization and guide rank where available.
+- Search items by name across ten locales. Results use your client’s item name when available and fall back to English.
+- Choose a language for the interface and 4,240 quest tips. This release includes German wording and quest-direction fixes. Report a translation issue from the addon or propose a correction on GitHub.
+- Show or hide the “Press F1 • F1-Forever” tooltip hint in Settings & Credits. Your lookup key still works with the hint hidden.
+
 # F1 Forever 10.1.4 — Weighted BiS and Gear Journal collections
 
 - Browse weighted top-ten lists per equipment slot for 25 profiles across 17 specs and roles. The offline scorer uses cached Forever item stats and saved client observations. Switch between full hit value and already capped. Scores describe individual items and exclude set bonuses.

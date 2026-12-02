@@ -33,9 +33,9 @@ function A.StartUpgradeCheck(id,channel)
         if LE_PARTY_CATEGORY_INSTANCE and available("INSTANCE_CHAT") then channel="INSTANCE_CHAT"
         elseif available("RAID") then channel="RAID" else channel="PARTY" end
     end
-    if not available(channel) or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then A.Message("Channel unavailable");return end
+    if not available(channel) or not C_ChatInfo or not C_ChatInfo.SendAddonMessage then A.Message(A.L("Channel unavailable"));return end
     local now=GetTime()
-    if lastRequest and now-lastRequest<15 then A.Message("Wait 15 seconds between upgrade checks");return end
+    if lastRequest and now-lastRequest<15 then A.Message(A.L("Wait 15 seconds between upgrade checks"));return end
     local token=tostring(math.floor(now*1000))
     lastRequest=now
     pending={id=id,token=token,channel=channel,untilTime=now+12,results={}}
@@ -45,9 +45,9 @@ function A.StartUpgradeCheck(id,channel)
         local rows={}
         for player,gain in pairs(check.results) do rows[#rows+1]={player,gain} end
         table.sort(rows,function(a,b) return a[2]>b[2] end)
-        ForeverDB_Config.lastUpgradeCheck={item=id,time=time(),results=rows}
-        A.Message("Upgrade check • "..A.Label("item",id).." • "..#rows.." opt-in replies")
-        for _,r in ipairs(rows) do A.Message(string.format("%s   %+.1f%% slot score",r[1],r[2])) end
+        A.CharacterGear().lastUpgradeCheck={item=id,time=time(),results=rows}
+        A.Message(A.L(A.L("Upgrade check • ")..A.Label("item",id).." • "..#rows..A.L(" opt-in replies")))
+        for _,r in ipairs(rows) do A.Message(A.L(string.format("%s   %+.1f%% slot score",r[1],r[2]))) end
     end)
 end
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then

@@ -9,7 +9,7 @@ local trees={DRUID={"Balance","Feral","Restoration"},HUNTER={"Beast Mastery","Ma
     PRIEST={"Discipline","Holy","Shadow"},ROGUE={"Assassination","Combat","Subtlety"},
     SHAMAN={"Elemental","Enhancement","Restoration"},WARRIOR={"Arms","Fury","Protection"}}
 local preferred={Balance="P1",Survival="Weave",Retribution="Unsealed Wrath",Combat="Combat Sinister",
-    Discipline="Disc Raid Healing",Holy="Holy Raid Healing",Protection="Pre-BiS (Defense Cap)"}
+    Discipline="Disc Raid Healing",Holy="Holy Raid Healing",Protection="Pre-BiS - Balanced"}
 local options={}
 local talentCache={}
 local specEvents=CreateFrame("Frame")
@@ -23,8 +23,18 @@ function A.EPOptions()
     for _,name in ipairs(options) do list[#list+1]=name end
     return list
 end
+function A.CharacterGear()
+    if not F1Forever_Character then
+        local old=ForeverDB_Config and ForeverDB_Config.epProfile
+        F1Forever_Character={epProfile=old=="Off" and "Off" or "My spec"}
+    end
+    return F1Forever_Character
+end
+local previousProfiles={["Druid / Balance / P1"]="Druid / Balance / Pre-BiS",["Warrior / Protection / Pre-BiS (Defense Cap)"]="Warrior / Protection / Pre-BiS - Balanced",
+        ["Warrior / Protection / Pre-BiS (Threat)"]="Warrior / Protection / Pre-BiS - Offensive"}
 function A.EPProfile(selection)
-    selection=selection or ForeverDB_Config.epProfile or "My spec"
+    selection=selection or A.CharacterGear().epProfile or "My spec"
+    selection=previousProfiles[selection] or selection
     if selection~="My spec" then return profiles[selection],selection end
     local _,class=UnitClass("player")
     if not trees[class] then return nil,"No Forever preset" end
@@ -114,7 +124,7 @@ end
 local snapshot
 local hitEvents=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_EQUIPMENT_CHANGED","PLAYER_ENTERING_WORLD","PLAYER_LEVEL_UP","GET_ITEM_INFO_RECEIVED"}) do hitEvents:RegisterEvent(event) end
-hitEvents:SetScript("OnEvent",function() snapshot=nil;hitCache={} end)
+hitEvents:SetScript("OnEvent",function() snapshot=nil;hitCache={}; if A.ResetOwnedScores then A.ResetOwnedScores() end end)
 local function equippedHit()
     if not snapshot then
         local gear,skill=0,0
@@ -158,7 +168,7 @@ local function cappedSwap(candidate,old,delta,profile)
     delta=delta+profile.weights.HitRating*(useful*simRatingPerPercent-newRaw+oldRaw)
     local gap=cap-after
     if after==before and cap==oldCap then return delta end
-    local status=math.abs(gap)<.005 and "at cap" or string.format("%.1f%% %s",math.abs(gap),gap>0 and "short" or "to spare")
+    local status=math.abs(gap)<.005 and A.L("at cap") or string.format("%.1f%% %s",math.abs(gap),A.L(gap>0 and "short" or "to spare"))
     local label=source=="gear only" and "Gear hit" or "Hit"
     return delta,string.format("%s %.1f%% → %.1f%% • %s",label,before,after,status)
 end
@@ -250,35 +260,241 @@ local function equipped(link,selection,visitor)
         end
     end
 end
+local choicesByClass={}
+function A.OwnedProfiles(class)
+    class=class or select(2,UnitClass("player"))
+    if choicesByClass[class] then return choicesByClass[class] end
+    local profileChoices={}
+    local choices={}
+    for _,name in ipairs(options) do
+        local p=profiles[name]
+        if p.class==class then
+            local wanted=preferred[p.spec]
+            if not choices[p.spec] or (wanted and name:sub(-#wanted)==wanted) then choices[p.spec]=name end
+        end
+    end
+    for spec,name in pairs(choices) do profileChoices[#profileChoices+1]={spec=spec,name=name} end
+    table.sort(profileChoices,function(a,b) return a.spec<b.spec end)
+    choicesByClass[class]=profileChoices
+    return profileChoices
+end
+
+local ownedBySlot,ownedScores={},{}
+function A.ResetOwnedScores()
+    ownedBySlot,ownedScores={},{}
+end
+
+
+local function ownedEntries(owner,where,slot)
+    ownedBySlot[owner]=ownedBySlot[owner] or {}
+    if ownedBySlot[owner][where] then return ownedBySlot[owner][where] end
+    local entries={}
+    for _,place in ipairs({"equipped","bags","bank"}) do
+        local variants=owner[place.."Links"] or owner[place] or {}
+        for key,count in pairs(variants) do
+            local link=type(key)=="number" and "item:"..key or key
+            local id,_,_,loc=info(link)
+            if slots[loc] and slots[loc][1]==slot and
+                (slot~=16 or (loc=="INVTYPE_2HWEAPON")==(where=="INVTYPE_2HWEAPON")) then
+                entries[#entries+1]={link=link,count=count,place=place,id=id}
+            end
+        end
+    end
+    ownedBySlot[owner][where]=entries
+    return entries
+end
+
+local function ownedValue(link,p,slot,active)
+    local key=p.spec.."|"..slot.."|"..tostring(active).."|"..link
+    if ownedScores[key] then return ownedScores[key] end
+    local value=score(link,p,slot)
+    if value and active and (p.spec=="Feral Bear" or p.spec=="Feral Cat") then
+        local equippedLink=GetInventoryItemLink("player",slot)
+        if equippedLink then value=cappedSwap(link,equippedLink,value,p) end
+    end
+    ownedScores[key]=value
+    return value
+end
+
+local function uniqueGroup(link)
+    local tip=C_TooltipInfo and C_TooltipInfo.GetHyperlink(link)
+    if not tip or not tip.lines or #tip.lines==0 then return nil,false end
+    for _,line in ipairs(tip.lines) do
+        local s=line.leftText
+        if not A.Safe(s) then return nil,false end
+        if type(s)=="string" then
+            s=s:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
+            if s:match("^Unique") then return s:match("^Unique%-Equipped:%s*(.+)") or info(link),true end
+        end
+    end
+    return nil,true
+end
+
+local function ownedUpgrade(owner,link,where,p,active,skipBagCopy)
+    local slot=slots[where][1]
+    local value=ownedValue(link,p,slot,active)
+    if not value then return end
+    local paired=#slots[where]==2
+    local group,ready
+    if paired then group,ready=uniqueGroup(link); if not ready then return end end
+    local first,second,partner
+    for _,e in ipairs(ownedEntries(owner,where,slot)) do
+        local tier=A.Data.TierOwner and A.Data.TierOwner[e.id]
+        local count=e.count
+        if skipBagCopy and e.place=="bags" and e.link==skipBagCopy then count=count-1 end
+        if count>0 and (not tier or tier==p.class) and A.ItemClassMatches(e.id,p.class) then
+            local v=ownedValue(e.link,p,slot,active)
+            if v==nil then return end
+            local g
+            if paired then g,ready=uniqueGroup(e.link); if not ready then return end end
+            local candidate={value=v,entry=e,group=g}
+            if not first or v>first.value then
+                if first and (not g or first.group~=g) then second=first end
+                first=candidate
+            elseif (not g or first.group~=g) and (not second or v>second.value) then
+                second=candidate
+            end
+            if paired and not g and count>=2 and first==candidate then second=candidate end
+            if (not group or group~=g) and (not partner or partner.value<v) then partner=candidate end
+        end
+    end
+    -- A different weapon configuration needs a complete weapon-set comparison.
+    if not first and (slot==16 or slot==17) then return end
+    if not first then return value end
+    if not paired then return value-first.value,first.entry end
+    local displaced=partner==first and second or first
+    return value+(partner and partner.value or 0)-first.value-(second and second.value or 0),displaced and displaced.entry
+end
+
+local function ownedTooltip(tip,link)
+    local owner=A.OwnedInventory and A.OwnedInventory()
+    if not owner or not owner.bagsSeen or ForeverDB_Config.trackInventory==false then return false end
+    local id,_,_,where=info(link)
+    if not slots[where] then return false end
+    if C_Item and C_Item.IsEquippableItem and not C_Item.IsEquippableItem(link) then return false end
+    local class=select(2,UnitClass("player"))
+    if not A.ItemClassMatches(id,class) or (A.Data.TierOwner and A.Data.TierOwner[id] and A.Data.TierOwner[id]~=class) then return false end
+    local active=A.EPProfile("My spec")
+    -- A bag tooltip identifies an actual owned copy. Exclude just that copy.
+    local skipBagCopy
+    local context=tip.GetPrimaryTooltipInfo and tip:GetPrimaryTooltipInfo()
+    if context and context.getterName=="GetBagItem" and context.getterArgs then
+        local bag,slot=unpack(context.getterArgs)
+        if type(bag)=="number" and bag>=0 and bag<=(NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) and slot then
+            local item=C_Container.GetContainerItemInfo(bag,slot)
+            if item and A.Safe(item.hyperlink) and item.itemID==id then skipBagCopy=item.hyperlink end
+        end
+    end
+    local parts={}
+    for _,entry in ipairs(A.OwnedProfiles()) do
+        local selected=(owner.trackedSpecs or {})[entry.spec]
+        local isActive=active and active.spec==entry.spec
+        if selected or (selected==nil and isActive) then
+            local p=profiles[entry.name]
+            local delta,base=ownedUpgrade(owner,link,where,p,isActive,skipBagCopy)
+            if delta and delta>=.05 then
+                local label=string.format("%s +%.1f",p.spec,delta)
+                if IsShiftKeyDown() and base then label=label.." vs "..base.link.." ("..base.place..")" end
+                parts[#parts+1]=label
+            end
+        end
+    end
+    if #parts==0 then return false end
+    tip:AddLine(A.L(A.L("Owned gear upgrades • ")..table.concat(parts,"  /  ")),.30,.72,1,true)
+    return true
+end
+
+local function altUpgrades(tip,link)
+    if not ForeverDB_Config.altBoE or ForeverDB_Config.trackInventory==false then return false end
+    local get=C_Item and C_Item.GetItemInfo or GetItemInfo
+    if not get or select(14,get(link))~=2 then return false end
+    local context=tip.GetPrimaryTooltipInfo and tip:GetPrimaryTooltipInfo()
+    if context and context.getterName=="GetInventoryItem" then return false end
+    if context and context.getterName=="GetBagItem" and context.getterArgs and C_Container then
+        local bag,slot=unpack(context.getterArgs)
+        local item=bag and slot and C_Container.GetContainerItemInfo(bag,slot)
+        if not item or not A.Safe(item.isBound) or item.isBound then return false end
+    end
+    if ITEM_SOULBOUND and tip.GetName then
+        local name=tip:GetName()
+        if name and tip.NumLines then
+            for i=1,tip:NumLines() do
+                local line=_G[name.."TextLeft"..i]
+                local value=line and line:GetText()
+                if not A.Safe(value) or value==ITEM_SOULBOUND then return false end
+            end
+        end
+    end
+    local id,_,_,where=info(link)
+    if not slots[where] then return false end
+    local _,_,_,_,required=get(link)
+    local shown=false
+    for _,owner in pairs((F1Forever_Inventory and F1Forever_Inventory.characters) or {}) do
+        if owner~=A.OwnedInventory() and owner.class and owner.bagsSeen and (not required or required<=0 or (owner.level and owner.level>=required)) and A.ItemClassMatches(id,owner.class)
+            and (not A.Data.TierOwner or not A.Data.TierOwner[id] or A.Data.TierOwner[id]==owner.class) then
+            local parts={}
+            for _,entry in ipairs(A.OwnedProfiles(owner.class)) do
+                local tracked=(owner.trackedSpecs or {})[entry.spec]
+                if tracked or (tracked==nil and owner.lastSpec==entry.spec) then
+                    local delta=ownedUpgrade(owner,link,where,profiles[entry.name],false)
+                    if delta and delta>=.05 then parts[#parts+1]=string.format("%s +%.1f",entry.spec,delta) end
+                end
+            end
+            if #parts>0 then tip:AddLine(A.L((owner.name or owner.class).." • "..table.concat(parts," / ")),.45,.85,.78,true);shown=true end
+        end
+    end
+    return shown
+end
+
 local verdictColor={Upgrade={.30,.72,1},Downgrade={1,.38,.38},Even={.78,.78,.78}}
+function A.EquippedComparisonLabel(id)
+    if ForeverDB_Config.showComparisonTooltips==false then return end
+    local p,name=A.EPProfile()
+    if not p then return end
+    local _,link=A.Item(id)
+    local active=A.EPProfile("My spec")
+    local _,class=UnitClass("player")
+    local feral=class=="DRUID" and active and active.spec==p.spec and (p.spec=="Feral Cat" or p.spec=="Feral Bear")
+    local parts={}
+    equipped(link,name,function(delta,_,base,slot,old)
+        if not delta then return end
+        if feral then delta=cappedSwap(link,old,delta,p) end
+        local slotName=({[11]="Ring 1 ",[12]="Ring 2 ",[13]="Trinket 1 ",[14]="Trinket 2 "})[slot] or ""
+        parts[#parts+1]=slotName..string.format("%+.1f",delta)
+    end)
+    if #parts>0 then return p.spec.." • "..table.concat(parts," / ").." vs equipped" end
+end
 local function tooltip(tip)
-    if not ForeverDB_Config or ForeverDB_Config.showComparisonTooltips==false or ForeverDB_Config.epProfile=="Off" then return end
+    if not ForeverDB_Config or ForeverDB_Config.showComparisonTooltips==false or A.CharacterGear().epProfile=="Off" then return end
     local _,link=tip:GetItem()
     if not A.Safe(link) or type(link)~="string" or tip.f1CatLink==link then return end
     local p,name=A.EPProfile()
-    if not p then return end
+    local ownedShown=ownedTooltip(tip,link)
+    ownedShown=altUpgrades(tip,link) or ownedShown
+    if not p then if ownedShown then tip.f1CatLink=link end;return end
     local shown=false
     local _,class=UnitClass("player")
-    local feral=class=="DRUID" and (p.spec=="Feral Cat" or p.spec=="Feral Bear")
+    local active=A.EPProfile("My spec")
+    local feral=active and active.spec==p.spec and class=="DRUID" and (p.spec=="Feral Cat" or p.spec=="Feral Bear")
     equipped(link,name,function(delta,reason,base,slot,old,procStatus)
         if not delta and reason=="Compare complete weapon sets" then
-            tip:AddLine(name,1,.82,0)
-            tip:AddLine("Compare both weapon slots",.78,.78,.78)
+            tip:AddLine(A.L(name),1,.82,0)
+            tip:AddLine(A.L("Compare both weapon slots"),.78,.78,.78)
             shown=true
         end
         if delta and link~=old then
             local hitLine
             if feral then delta,hitLine=cappedSwap(link,old,delta,p) end
-            if not shown then tip:AddLine(name,1,.82,0);shown=true end
+            if not shown then tip:AddLine(A.L(name),1,.82,0);shown=true end
             local verdict=math.abs(delta)<.05 and "Even" or (delta>0 and "Upgrade" or "Downgrade")
             local paired=({[11]="Ring 1",[12]="Ring 2",[13]="Trinket 1",[14]="Trinket 2"})[slot]
-            local result=string.format("%s%s %+.1f weighted points",paired and paired.." • " or "",verdict,delta)
+            local result=string.format("%s%s %+.1f vs equipped",paired and paired.." • " or "",verdict,delta)
             if procStatus then result=result.." • "..procStatus end
-            tip:AddLine(result,unpack(verdictColor[verdict]))
-            if hitLine then tip:AddLine(hitLine,.75,.84,.92) end
+            tip:AddLine(A.L(result),unpack(verdictColor[verdict]))
+            if hitLine then tip:AddLine(A.L(hitLine),.75,.84,.92) end
         end
     end)
-    if shown then tip.f1CatLink=link end
+    if shown or ownedShown then tip.f1CatLink=link end
 end
 function A.CatComparison(tip)
     pcall(tooltip,tip)

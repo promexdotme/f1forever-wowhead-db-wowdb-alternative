@@ -1,0 +1,15 @@
+name: Check translations
+on:
+  pull_request:
+    paths:
+      - 'translations/**'
+      - '.github/workflows/translations.yml'
+permissions:
+  contents: read
+jobs:
+  catalogs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 translations/build.py
+
