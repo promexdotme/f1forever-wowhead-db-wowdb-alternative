@@ -1607,5 +1607,22 @@
   "recorded item": "item registrado",
   "ITEM": "ITEM",
   "Miscellaneous": "Diversos",
-  "Daggers": "Adagas"
+  "Daggers": "Adagas",
+  "Enable calculated BiS lists": "Ativar listas BiS calculadas",
+  "Calculated BiS ranks on tooltips": "Mostrar classificação BiS calculada nas dicas",
+  "Compare drops with saved gear sets": "Comparar saques com conjuntos salvos",
+  "Mark gear-set items in Blizzard bags": "Marcar itens de conjuntos nas bolsas da Blizzard",
+  "Healing power only": "Apenas poder de cura",
+  "Calculated rankings": "Classificação calculada",
+  "Est. %+.1f points": "Aprox. %+.1f pontos",
+  "%+.1f healing power": "%+.1f de cura",
+  "Guide lists": "Listas dos guias",
+  "No calculated profile for this specialization.": "Sem perfil de cálculo para esta especialização.",
+  "Equipment Manager data unavailable.": "Dados do gerenciador de equipamentos indisponíveis.",
+  "Save an equipment set in the character window first.": "Salve um conjunto na janela do personagem primeiro.",
+  "Calculated BiS • full hit value": "BiS calculado • valor total de acerto",
+  "Automated in-game discovery calculation": "Cálculo com equipamentos descobertos no jogo",
+  "Additional BiS tooltip classes": "Classes adicionais na dica de BiS",
+  "Automated BiS • full hit value": "BiS calculado • valor total de acerto",
+  "BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you.": "O BiS é relativo. Efeitos de ativação aleatória e bônus de conjunto podem mudar qual item é melhor para você."
 }

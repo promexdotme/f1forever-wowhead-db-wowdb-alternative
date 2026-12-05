@@ -8,7 +8,7 @@ local slots={INVTYPE_HEAD={1},INVTYPE_NECK={2},INVTYPE_SHOULDER={3},INVTYPE_CHES
 local trees={DRUID={"Balance","Feral","Restoration"},HUNTER={"Beast Mastery","Marksmanship","Survival"},PALADIN={"Holy","Protection","Retribution"},
     PRIEST={"Discipline","Holy","Shadow"},ROGUE={"Assassination","Combat","Subtlety"},
     SHAMAN={"Elemental","Enhancement","Restoration"},WARRIOR={"Arms","Fury","Protection"}}
-local preferred={Balance="P1",Survival="Weave",Retribution="Unsealed Wrath",Combat="Combat Sinister",
+local preferred={Balance="Pre-BiS",Survival="Weave",Retribution="Unsealed Wrath",Combat="Combat Sinister",
     Discipline="Disc Raid Healing",Holy="Holy Raid Healing",Protection="Pre-BiS - Balanced"}
 local options={}
 local talentCache={}
@@ -227,8 +227,15 @@ local function score(link,p,slot)
     end
     if recognized then return total,procStatus end
 end
+-- A single-stat comparison for healers without a published EP preset.
+local healingSpecs={DRUID="Restoration",SHAMAN="Restoration",PALADIN="Holy",PRIEST="Holy"}
+function A.SetHealingProfile()
+    local _,class=UnitClass("player")
+    if healingSpecs[class] then return {class=class,spec=healingSpecs[class],weights={HealingPower=1}} end
+end
 function A.EPCompare(candidate,baseline,selection,slot,emptyOffhand)
     local p,name=A.EPProfile(selection)
+    if selection=="Healing power only" then p=A.SetHealingProfile() end
     if not p then return nil,name end
     local id,_,_,where=info(candidate)
     local tier=A.Data.TierOwner and A.Data.TierOwner[id]
@@ -464,10 +471,45 @@ function A.EquippedComparisonLabel(id)
     end)
     if #parts>0 then return p.spec.." • "..table.concat(parts," / ").." vs equipped" end
 end
+local function savedComparisons(tip,link)
+    if not ForeverDB_Config.compareGearSets then return end
+    local sets=A.CharacterGear().equipmentSets or {}
+    local _,_,_,where=info(link)
+    local lines={}
+    for _,set in pairs(sets) do
+        local healing=set.profile=="Healing power only"
+        local p=healing and A.SetHealingProfile() or profiles[set.profile]
+        if p then
+            for _,slot in ipairs(slots[where] or {}) do
+                local id=set.items[slot]
+                if id then
+                    local baseline=(set.links or {})[slot] or ("item:"..id)
+                    local delta=A.EPCompare(link,baseline,set.profile,slot,false)
+                    if delta then
+                        local label=set.name.." ("..p.spec..")"
+                        if where=="INVTYPE_FINGER" or where=="INVTYPE_TRINKET" then
+                            label=label.." #"..((slot==11 or slot==13) and 1 or 2)
+                        end
+                        lines[#lines+1]={label,delta,healing}
+                    end
+                end
+            end
+        end
+    end
+    table.sort(lines,function(a,b) return a[1]<b[1] end)
+    for _,line in ipairs(lines) do
+        local delta=line[2]
+        tip:AddDoubleLine(line[1],string.format(A.L(line[3] and "%+.1f healing power" or "Est. %+.1f points"),delta),1,.82,0,unpack(verdictColor[math.abs(delta)<.05 and "Even" or delta>0 and "Upgrade" or "Downgrade"]))
+    end
+    return #lines>0
+end
 local function tooltip(tip)
-    if not ForeverDB_Config or ForeverDB_Config.showComparisonTooltips==false or A.CharacterGear().epProfile=="Off" then return end
+    if not ForeverDB_Config then return end
     local _,link=tip:GetItem()
     if not A.Safe(link) or type(link)~="string" or tip.f1CatLink==link then return end
+    local setsShown=savedComparisons(tip,link)
+    if setsShown then tip.f1CatLink=link end
+    if ForeverDB_Config.showComparisonTooltips==false or A.CharacterGear().epProfile=="Off" then return end
     local p,name=A.EPProfile()
     local ownedShown=ownedTooltip(tip,link)
     ownedShown=altUpgrades(tip,link) or ownedShown

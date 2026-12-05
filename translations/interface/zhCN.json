@@ -1607,5 +1607,22 @@
   "recorded item": "件已记录物品",
   "ITEM": "物品",
   "Miscellaneous": "杂项",
-  "Daggers": "匕首"
+  "Daggers": "匕首",
+  "Enable calculated BiS lists": "启用计算型毕业装备列表",
+  "Calculated BiS ranks on tooltips": "在提示框中显示计算排名",
+  "Compare drops with saved gear sets": "与已保存的装备方案比较掉落物品",
+  "Mark gear-set items in Blizzard bags": "在默认背包中标记方案内的装备",
+  "Healing power only": "仅治疗强度",
+  "Calculated rankings": "计算排名",
+  "Est. %+.1f points": "预计 %+.1f 分",
+  "%+.1f healing power": "治疗强度 %+.1f",
+  "Guide lists": "指南列表",
+  "No calculated profile for this specialization.": "此专精没有计算配置。",
+  "Equipment Manager data unavailable.": "装备管理器数据不可用。",
+  "Save an equipment set in the character window first.": "请先在角色窗口保存装备方案。",
+  "Calculated BiS • full hit value": "计算排名 • 完整命中权重",
+  "Automated in-game discovery calculation": "按游戏内发现的装备自动计算",
+  "Additional BiS tooltip classes": "提示框中额外显示的职业",
+  "Automated BiS • full hit value": "计算排名 • 完整命中权重",
+  "BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you.": "毕业装备因情况而异。概率触发的效果和套装加成可能改变最适合你的装备选择。"
 }

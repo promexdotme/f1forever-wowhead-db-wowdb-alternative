@@ -1607,5 +1607,22 @@
   "recorded item": "erfasster Gegenstand",
   "ITEM": "GEGENSTAND",
   "Miscellaneous": "Verschiedenes",
-  "Daggers": "Dolche"
+  "Daggers": "Dolche",
+  "Enable calculated BiS lists": "Berechnete BiS-Listen aktivieren",
+  "Calculated BiS ranks on tooltips": "Berechneten BiS-Rang im Tooltip anzeigen",
+  "Compare drops with saved gear sets": "Beute mit gespeicherten Ausrüstungssets vergleichen",
+  "Mark gear-set items in Blizzard bags": "Setgegenstände in Blizzard-Taschen markieren",
+  "Healing power only": "Nur Heilkraft",
+  "Calculated rankings": "Berechnete Rangliste",
+  "Est. %+.1f points": "Ca. %+.1f Punkte",
+  "%+.1f healing power": "%+.1f Heilkraft",
+  "Guide lists": "Guide-Listen",
+  "No calculated profile for this specialization.": "Kein Rechenprofil für diese Spezialisierung.",
+  "Equipment Manager data unavailable.": "Daten des Ausrüstungsmanagers nicht verfügbar.",
+  "Save an equipment set in the character window first.": "Speichere zuerst ein Ausrüstungsset im Charakterfenster.",
+  "Calculated BiS • full hit value": "Berechnetes BiS • voller Trefferwert",
+  "Automated in-game discovery calculation": "Berechnung aus im Spiel erfasster Ausrüstung",
+  "Additional BiS tooltip classes": "Weitere Klassen im BiS-Tooltip",
+  "Automated BiS • full hit value": "Berechnetes BiS • voller Trefferwert",
+  "BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you.": "BiS ist relativ. Zufallseffekte (Procs) und Setboni können beeinflussen, welcher Gegenstand für dich der beste ist."
 }

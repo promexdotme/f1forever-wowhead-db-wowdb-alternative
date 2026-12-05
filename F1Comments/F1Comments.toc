@@ -4,7 +4,7 @@
 ## IconTexture: Interface\AddOns\F1Comments\Media\Icon.tga
 ## Author: Sarcasm
 ## Version: 10.1.10
-## X-F1Forever-Source-Version: 10.2.1
+## X-F1Forever-Source-Version: 10.2.2
 ## Notes: Reviewed quest tips and verified locations for WoW Forever.
 ## OptionalDeps: F1Forever
 ## LoadSavedVariablesFirst: 1

@@ -1,3 +1,10 @@
+# F1 Forever 10.2.2
+
+- WH BiS opens by default. Choose automated rankings on the BiS page and opt in to other classes in tooltip settings.
+- Assign a specialization to a saved equipment set to see estimated upgrades for that set. Optional numbered bag markers identify gear used by your sets.
+- Browse five Forever reputation guides under Specials, with linked quests, NPCs and rewards.
+- Set a separate Favorites shortcut in Settings & Credits.
+
 # F1 Forever 10.2.1
 
 - Updated the BiS lists and talent builds from the Forever class guides. Gear appears in guide order, and item tooltips show the class, specialization and guide rank where available.

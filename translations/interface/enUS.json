@@ -1607,5 +1607,22 @@
   "recorded item": "recorded item",
   "ITEM": "ITEM",
   "Miscellaneous": "Miscellaneous",
-  "Daggers": "Daggers"
+  "Daggers": "Daggers",
+  "Enable calculated BiS lists": "Enable calculated BiS lists",
+  "Calculated BiS ranks on tooltips": "Calculated BiS ranks on tooltips",
+  "Compare drops with saved gear sets": "Compare drops with saved gear sets",
+  "Mark gear-set items in Blizzard bags": "Mark gear-set items in Blizzard bags",
+  "Healing power only": "Healing power only",
+  "Calculated rankings": "Calculated rankings",
+  "Est. %+.1f points": "Est. %+.1f points",
+  "%+.1f healing power": "%+.1f healing power",
+  "Guide lists": "Guide lists",
+  "No calculated profile for this specialization.": "No calculated profile for this specialization.",
+  "Equipment Manager data unavailable.": "Equipment Manager data unavailable.",
+  "Save an equipment set in the character window first.": "Save an equipment set in the character window first.",
+  "Calculated BiS • full hit value": "Calculated BiS • full hit value",
+  "Automated in-game discovery calculation": "Automated in-game discovery calculation",
+  "Additional BiS tooltip classes": "Additional BiS tooltip classes",
+  "Automated BiS • full hit value": "Automated BiS • full hit value",
+  "BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you.": "BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you."
 }

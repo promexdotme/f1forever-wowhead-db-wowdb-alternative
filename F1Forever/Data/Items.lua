@@ -24360,3 +24360,7 @@ A.Data.Items[9974] = {["class"]=4,["cls"]=4,["icon"]="Interface\\Icons\\spell_ho
 A.Data.Items[9978] = {["class"]=12,["cls"]=12,["level"]=1,["name"]="Gahz'ridian Detector",["quality"]=1,["required"]=0,["slot"]=1,["source"]="questiedb-forever"}
 A.Data.Items[9998] = {["class"]=4,["cls"]=4,["icon"]="Interface\\Icons\\inv_chest_leather_03",["level"]=41,["name"]="Black Mageweave Vest",["quality"]=2,["required"]=36,["slot"]=5,["source"]="questiedb-forever"}
 A.Data.Items[9999] = {["class"]=4,["cls"]=4,["icon"]="Interface\\Icons\\inv_pants_09",["level"]=41,["name"]="Black Mageweave Leggings",["quality"]=2,["required"]=36,["slot"]=7,["source"]="questiedb-forever"}
+
+if false then
+    A.Data.Items[-482917] = {["name"]="Etched Pewter Tally",["class"]=15,["quality"]=1,["description"]="Three short notches sit beneath the clasp. The middle notch is filled with blue wax."}
+end

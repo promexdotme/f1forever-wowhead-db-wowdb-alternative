@@ -1607,5 +1607,22 @@
   "recorded item": "objet répertorié",
   "ITEM": "OBJET",
   "Miscellaneous": "Divers",
-  "Daggers": "Dagues"
+  "Daggers": "Dagues",
+  "Enable calculated BiS lists": "Activer les listes BiS calculées",
+  "Calculated BiS ranks on tooltips": "Afficher le rang BiS calculé dans les infobulles",
+  "Compare drops with saved gear sets": "Comparer le butin aux ensembles enregistrés",
+  "Mark gear-set items in Blizzard bags": "Marquer les objets des ensembles dans les sacs Blizzard",
+  "Healing power only": "Puissance des soins uniquement",
+  "Calculated rankings": "Classement calculé",
+  "Est. %+.1f points": "Env. %+.1f points",
+  "%+.1f healing power": "%+.1f aux soins",
+  "Guide lists": "Listes des guides",
+  "No calculated profile for this specialization.": "Aucun profil de calcul pour cette spécialisation.",
+  "Equipment Manager data unavailable.": "Données du gestionnaire d’équipement indisponibles.",
+  "Save an equipment set in the character window first.": "Enregistrez un ensemble dans la fenêtre du personnage.",
+  "Calculated BiS • full hit value": "BiS calculé • pleine valeur du toucher",
+  "Automated in-game discovery calculation": "Calcul à partir des objets découverts en jeu",
+  "Additional BiS tooltip classes": "Classes supplémentaires dans les infobulles BiS",
+  "Automated BiS • full hit value": "BiS calculé • pleine valeur du toucher",
+  "BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you.": "Le BiS est relatif. Les effets à déclenchement aléatoire et les bonus d’ensemble peuvent changer le meilleur choix pour vous."
 }

@@ -6847,3 +6847,7 @@ A.Data.QuestTipPins = {
     [99411] = {{215,47.28,57.63,"Mulgore","pickup"},{215,47.28,57.63,"Mulgore","turnin"},{215,46.28,62.34,"Mulgore","objective"}},
     [99670] = {{616,68.85,50.6,"Mount Hyjal","pickup"},{616,41.27,45.33,"Mount Hyjal","turnin"}},
 }
+
+if false then
+    A.Data.QuestTips[-731846] = "For the second pass, leave the QA Testing Finger in the bank. Speak to the examiner again after the brass lamp goes out, then record which hand the inspection window shows."
+end

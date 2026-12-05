@@ -1,15 +1,18 @@
 local name,A=...
 local action="CLICK ForeverDBHelpButton:LeftButton"
 local ready=false
-function A.Bind(key)
+A.favoriteAction="CLICK ForeverDBFavoriteButton:LeftButton"
+function A.Bind(key,favorite)
+    local target=favorite and "ForeverDBFavoriteButton" or "ForeverDBHelpButton"
+    local binding=favorite and A.favoriteAction or action
     if InCombatLockdown() then A.Message(A.L("Change the contextual key after combat.")); return false end
     if key then key=string.upper(key) end
     -- Validate/set the requested key before removing old bindings.
-    local old={GetBindingKey(action)}
-    if key and not SetBindingClick(key,"ForeverDBHelpButton","LeftButton") then A.Message(A.L("That key could not be bound.")); return false end
+    local old={GetBindingKey(binding)}
+    if key and not SetBindingClick(key,target,"LeftButton") then A.Message(A.L("That key could not be bound.")); return false end
     for _,k in ipairs(old) do if k~=key then SetBinding(k) end end
     SaveBindings(GetCurrentBindingSet())
-    ForeverDB_Config.bindingInitialized=true
+    if not favorite then ForeverDB_Config.bindingInitialized=true end
     return true
 end
 function A.Pin(area,x,y)
@@ -80,20 +83,59 @@ local function tooltipGearIndex()
     end
     return index
 end
+local function showClass(class,wearer)
+    local extras=A.CharacterGear().extraBiSClasses
+    return class==wearer or (extras and extras[class])
+end
+local calculatedRanks
+local function addCalculatedRanks(tip,id)
+    if not ForeverDB_Config or not ForeverDB_Config.showCalculatedBiS then return end
+    if not A.Safe(id) or type(id)~="number" or tip.f1CalculatedItem==id then return end
+    if not calculatedRanks then
+        calculatedRanks={}
+        for profile in pairs(A.Data.ProbeLists or {}) do
+            for slot,items in pairs(A.ProbeRankings(profile,"all hit usable")) do
+                for i=1,#items,2 do
+                    local key=items[i]
+                    calculatedRanks[key]=calculatedRanks[key] or {}
+                    table.insert(calculatedRanks[key],{class=A.Data.StatProfiles[profile].class,label=string.format("%s • %s #%d",profile,slot,(i+1)/2)})
+                end
+            end
+        end
+    end
+    local lines=calculatedRanks[id]
+    if lines then
+        tip.f1CalculatedItem=id
+        local _,wearer=UnitClass("player")
+        local visible={}
+        for _,entry in ipairs(lines) do
+            if showClass(entry.class,wearer) then visible[#visible+1]=entry.label end
+        end
+        if #visible==0 then return end
+        table.sort(visible)
+        tip:AddLine(A.L("Automated BiS • full hit value"),1,.82,0)
+        for _,label in ipairs(visible) do tip:AddLine(label,.8,.85,1,true) end
+    end
+end
 function A.AddGuideGearLines(tip,id)
+    addCalculatedRanks(tip,id)
     if ForeverDB_Config and ForeverDB_Config.showRankTooltips==false then return end
     if not A.Safe(id) or type(id)~="number" or tip.f1GearItem==id then return end
     gearByItem=gearByItem or tooltipGearIndex()
     local rows=gearByItem[id]
     if not rows then return end
     tip.f1GearItem=id
-    tip:AddLine(A.L("F1-Forever • BiS guide lists"),1,.82,0)
+    local _,wearer=UnitClass("player")
+    local header=false
     for _,r in ipairs(rows) do
-        local class=r.class
-        local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[class:upper()]
-        local labels=#r.ranks>0 and r.ranks or r.lists
-        tip:AddDoubleLine(A.L(class.." • "..r.spec),A.L(table.concat(labels," / ")),color and color.r or 1,
-            color and color.g or 1,color and color.b or 1,1,1,1)
+        local token=r.class:upper()
+        if showClass(token,wearer) then
+            if not header then tip:AddLine("WH BiS",1,.82,0);header=true end
+            local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+            local labels=#r.ranks>0 and r.ranks or r.lists
+            tip:AddDoubleLine(A.L(r.class.." • "..r.spec),A.L(table.concat(labels," / ")),color and color.r or 1,
+                color and color.g or 1,color and color.b or 1,1,1,1)
+        end
     end
 end
 local function addUnitLookupHint(tip)
@@ -108,7 +150,7 @@ end
 local function installLookupHints()
     for _,tip in pairs({GameTooltip,ItemRefTooltip,ShoppingTooltip1,ShoppingTooltip2}) do
         if tip and tip.HookScript then
-            tip:HookScript("OnTooltipCleared",function(t) t.f1LookupHint=nil;t.f1GearItem=nil;t.f1CatLink=nil end)
+            tip:HookScript("OnTooltipCleared",function(t) t.f1LookupHint=nil;t.f1GearItem=nil;t.f1CatLink=nil;t.f1CalculatedItem=nil end)
             local function item(t)
                 local _,link=t:GetItem()
                 if A.Safe(link) and type(link)=="string" then
@@ -139,16 +181,16 @@ local function installLookupHints()
         end)
     end
 end
-local function context()
+local function hoveredRecord()
     if not ready then return end
-    if A.hovered then A.OpenLookup(A.hovered.kind,A.hovered.id); return end
+    if A.hovered then return A.hovered.kind,A.hovered.id end
     local ok,questID=pcall(A.HoveredQuest)
-    if ok and questID then A.OpenQuestOutcomes(questID);return end
+    if ok and questID then return "quest",questID,true end
     for _,tip in ipairs({GameTooltip}) do
         if tip and tip:IsShown() and tip.GetItem then
             local _,link=tip:GetItem()
             if A.Safe(link) and type(link)=="string" then
-                local id=tonumber(link:match("item:(%d+)")); if id then A.OpenLookup("item",id); return end
+                local id=tonumber(link:match("item:(%d+)")); if id then return "item",id end
             end
         end
     end
@@ -156,19 +198,30 @@ local function context()
         local guid=UnitGUID("mouseover")
         if A.Safe(guid) and type(guid)=="string" then
             local kind,_,_,_,_,id=strsplit("-",guid)
-            if (kind=="Creature" or kind=="Vehicle") and tonumber(id) then A.OpenLookup("npc",tonumber(id)); return end
+            if (kind=="Creature" or kind=="Vehicle") and tonumber(id) then return "npc",tonumber(id) end
         end
     end
     if ItemRefTooltip and ItemRefTooltip:IsShown() and ItemRefTooltip:IsMouseOver() then
         local _,link=ItemRefTooltip:GetItem()
         if A.Safe(link) and type(link)=="string" then
-            local id=tonumber(link:match("item:(%d+)")); if id then A.OpenLookup("item",id); return end
+            local id=tonumber(link:match("item:(%d+)")); if id then return "item",id end
         end
     end
-    A.Show()
 end
 local help=CreateFrame("Button","ForeverDBHelpButton",UIParent)
-help:SetScript("OnClick",context)
+help:SetScript("OnClick",function()
+    if not ready then return end
+    local kind,id,questTracker=hoveredRecord()
+    if questTracker then A.OpenQuestOutcomes(id)
+    elseif kind then A.OpenLookup(kind,id)
+    else A.Show() end
+end)
+local favorite=CreateFrame("Button","ForeverDBFavoriteButton",UIParent)
+favorite:SetScript("OnClick",function()
+    if not ready then return end
+    local kind,id=hoveredRecord()
+    if kind then A.PickFavorite(kind,id) end
+end)
 local function registerBindingSettings()
     if A.bindingSettingsPanel then return end
     local panel=CreateFrame("Frame",nil,UIParent)
@@ -182,9 +235,9 @@ local function registerBindingSettings()
     caption("Type /f1 if F1 is already bound, then use Settings & Credits > Change keybinding.\nYou can also change the binding using the button below.",-54)
     local current=caption("",-108)
     panel:SetScript("OnShow",function() current:SetText(A.L(A.L("Current key: ")..(GetBindingKey(action) or A.L("Unbound"))..A.L("  •  Browser command: /f1"))) end)
-    local function control(text,x,callback)
+    local function control(text,x,callback,y)
         local b=CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
-        b:SetPoint("TOPLEFT",x,-145);b:SetSize(195,28);b:SetText(A.L(text));b:SetScript("OnClick",callback)
+        b:SetPoint("TOPLEFT",x,y or -145);b:SetSize(195,28);b:SetText(A.L(text));b:SetScript("OnClick",callback)
     end
     local function dismissSettings()
         if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
@@ -193,11 +246,12 @@ local function registerBindingSettings()
     control("Open F1 Forever",16,function() dismissSettings();A.Show() end)
     control("Change keybinding",225,function() dismissSettings();A.OpenBindingSettings() end)
     control("Auction pricing",434,function() dismissSettings();A.OpenPriceSettings() end)
+    control("Favorites",225,function() dismissSettings();A.OpenBindingSettings(true) end,-182)
     local lang=CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
-    lang:SetPoint("TOPLEFT",16,-188);lang:SetSize(310,28);A.ApplyLocaleFont(lang)
+    lang:SetPoint("TOPLEFT",16,-225);lang:SetSize(310,28);A.ApplyLocaleFont(lang)
     lang:SetText(A.L("Interface language").."  •  "..A.UILanguageName);lang:SetScript("OnClick",A.ShowLanguageMenu)
     local translations=CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
-    translations:SetPoint("TOPLEFT",16,-224);translations:SetSize(310,28);A.ApplyLocaleFont(translations)
+    translations:SetPoint("TOPLEFT",16,-261);translations:SetSize(310,28);A.ApplyLocaleFont(translations)
     translations:SetText(A.L("Help translate on GitHub"));translations:SetScript("OnClick",A.CopyTranslationGuide)
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
         local category=Settings.RegisterCanvasLayoutCategory(panel,panel.name)

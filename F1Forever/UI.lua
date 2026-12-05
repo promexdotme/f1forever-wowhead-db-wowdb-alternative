@@ -4,7 +4,7 @@ local ui, render, selectTab, menu
 local state={tab="Loot Journal",journalLanding=true,query="",page=1,history={},future={},expanded={},filter="All",list=1,pageFilter="All",quality="All qualities",slot="All slots",relation="All"}
 -- One bounded browser history shared by every page; controls stay in the footer.
 local navCurrent,navRestoring,navRendering
-local navKeys={"fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","journalQuest",
+local navKeys={"reputationFaction","reputationGroup","fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","journalQuest",
     "questTree","questTreeDungeon","questFocus","questFocusStep","questFocusRoot","questTrace","questMode",
     "query","page","edgePage","pageFilter","quality","slot","relation","searchScope","dungeonLevel",
     "referencePage","professionSections","recipeTypes","recipeSource","recipeFaction","onlyKnown","openRecipe","availableQuests","rankedSlot","rankHit","professionZone","professionView","professionRange","profession","guideSection","consumeTopic","guideTopic","bisClass","bisSpec","talentClass",
@@ -21,7 +21,7 @@ end
 local function sameNav(a,b)
     if not a or not b then return false end
     if a.tab=="Recipes" and b.tab=="Recipes" and a.pageFilter~=b.pageFilter then return false end
-    local routeKeys={"fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","questTree","questFocusStep","questTrace","questMode","page","edgePage","relation","professionView","guideSection","consumeTopic","guideTopic","bisClass","bisSpec","list"}
+    local routeKeys={"reputationFaction","reputationGroup","fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","questTree","questFocusStep","questTrace","questMode","page","edgePage","relation","professionView","guideSection","consumeTopic","guideTopic","bisClass","bisSpec","list"}
     for _,k in ipairs(routeKeys) do if a[k]~=b[k] then return false end end
     return (a.entity and a.entity.kind)==(b.entity and b.entity.kind) and (a.entity and a.entity.id)==(b.entity and b.entity.id)
 end
@@ -316,10 +316,10 @@ local function styleEditBox(eb)
         if self.bgFrame then self.bgFrame:SetBackdropBorderColor(unpack(Style.ButtonBorder)) end
     end)
 end
-local function choose(anchor,options,callback,selectedIndex)
+local function choose(anchor,options,callback,selectedIndex,parent)
     if menu and menu:IsShown() and menu.anchor==anchor then menu:Hide();return end
     if menu then menu:Hide() end
-    menu=CreateFrame("Frame",nil,ui or UIParent,"BackdropTemplate")
+    menu=CreateFrame("Frame",nil,parent or ui or UIParent,"BackdropTemplate")
     local popup=menu
     popup.anchor=anchor
     local function mouseDown()
@@ -748,7 +748,23 @@ local function questRoleCards(questID,indent,only)
         end
     end end
 end
-local function changeKeybinding()
+function A.PickFavorite(kind,id)
+    if not A.favoriteAnchor then A.favoriteAnchor=CreateFrame("Frame",nil,UIParent);A.favoriteAnchor:SetSize(1,1) end
+    local anchor=A.favoriteAnchor
+    local x,y=GetCursorPosition()
+    local scale=UIParent:GetEffectiveScale()
+    anchor:ClearAllPoints();anchor:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x/scale,y/scale)
+    local options={}
+    for _,list in ipairs(ForeverDB_Favorites.lists) do
+        options[#options+1]={list,(list.entries[A.Key(kind,id)] and "[x] " or "[ ] ")..list.name}
+    end
+    if menu then menu:Hide() end
+    choose(anchor,options,function(list)
+        A.ToggleFavorite(list,kind,id)
+        if ui and ui:IsShown() then render() end
+    end,nil,UIParent)
+end
+local function changeKeybinding(favorite)
     if InCombatLockdown() then A.Message(A.L("Change the contextual key after combat."));return end
     local dialog=ui.keyDialog
     if not dialog then
@@ -758,27 +774,36 @@ local function changeKeybinding()
         dialog.title=label(dialog,A.L("Press a key combination • Escape cancels"),16,-18,410)
         dialog.value=label(dialog,"",16,-54,410)
         button(dialog,A.L("Save binding"),16,-118,190,function()
-            if dialog.key and A.Bind(dialog.key) then dialog:Hide();render() end
+            if dialog.key and A.Bind(dialog.key,dialog.favorite) then dialog:Hide();render() end
         end)
         button(dialog,A.L("Cancel"),225,-118,190,function() dialog:Hide() end)
-        dialog:SetScript("OnKeyDown",function(self,key)
+        local function capture(self,key)
             if key=="ESCAPE" then self:Hide();return end
             if key=="LSHIFT" or key=="RSHIFT" or key=="LCTRL" or key=="RCTRL" or key=="LALT" or key=="RALT" then return end
             local combo=(IsControlKeyDown and IsControlKeyDown() and "CTRL-" or "")..(IsAltKeyDown and IsAltKeyDown() and "ALT-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")..key
             self.key=combo
             local existing=GetBindingAction(combo)
-            self.value:SetText(A.L(combo..((existing and existing~="" and existing~="CLICK ForeverDBHelpButton:LeftButton") and (A.L(" • replaces ")..existing) or "")))
+            self.value:SetText(A.L(combo..((existing and existing~="" and existing~=(self.favorite and A.favoriteAction or "CLICK ForeverDBHelpButton:LeftButton")) and (A.L(" • replaces ")..existing) or "")))
+        end
+        dialog:SetScript("OnKeyDown",capture)
+        dialog:SetScript("OnMouseDown",function(self,button)
+            if not self.favorite then return end
+            local modifiers=IsAltKeyDown() or IsControlKeyDown() or IsShiftKeyDown()
+            local key=({LeftButton="BUTTON1",RightButton="BUTTON2",MiddleButton="BUTTON3",Button4="BUTTON4",Button5="BUTTON5"})[button]
+            if key and (modifiers or (button~="LeftButton" and button~="RightButton")) then capture(self,key) end
         end)
         dialog:SetScript("OnHide",function(self) self:EnableKeyboard(false);self.key=nil end)
     end
+    dialog.favorite=favorite==true
+    dialog.title:SetText(A.L(favorite==true and "Favorites" or "Lookup key").." • "..A.L("Press a key combination • Escape cancels"))
     dialog.key=nil;dialog.value:SetText(A.L("Press your preferred key, then click Save."))
     dialog:EnableKeyboard(true);dialog:SetPropagateKeyboardInput(false);dialog:Show()
 end
 function A.OpenPriceSettings()
     A.Show();state.settingsSection="Prices";selectTab("Overview")
 end
-function A.OpenBindingSettings()
-    A.Show();state.settingsSection="General";selectTab("Overview");changeKeybinding()
+function A.OpenBindingSettings(favorite)
+    A.Show();state.settingsSection="General";selectTab("Overview");changeKeybinding(favorite)
 end
 local comparisonBase,browserProfile
 local pendingFactItems={}
@@ -1856,17 +1881,73 @@ do
             end
         end
     end
+    local function drawReputation()
+        local guides=D.ReputationGuides
+        local faction=guides[state.reputationFaction]
+        if not faction then
+            heading(A.L("Reputation"))
+            for i,entry in ipairs(guides) do
+                local r=row(ui.detail,entry[1],function()
+                    state.reputationFaction=i;state.reputationGroup=nil
+                    ui.detailScroll:SetVerticalScroll(0);render()
+                end,nil,nil,0,34)
+                A.TableColumns(r,{entry[1],entry[2]},{.46,.54})
+            end
+            return
+        end
+        heading(faction[1].."  •  "..faction[2])
+        row(ui.detail,A.L("All factions"),function()
+            state.reputationFaction=nil;state.reputationGroup=nil
+            ui.detailScroll:SetVerticalScroll(0);render()
+        end,nil,nil,0,28)
+        local function linked(value)
+            return (value:gsub("{(%a+):(%d+):([^}]+)}",function(kind,id,label)
+                id=tonumber(id)
+                if kind=="spell" or A.Entity(kind,id) then
+                    return "|cff71d5ff|H"..kind..":"..id.."|h["..label.."]|h|r"
+                end
+                return label
+            end))
+        end
+        heading(A.L("Getting started"))
+        guideLine(linked(faction[3]))
+        heading(A.L("Earning reputation"))
+        guideLine(linked(faction[4]))
+        heading(A.L("Rewards"))
+        guideLine(linked(faction[5]))
+        for i,group in ipairs(faction[7]) do
+            local opened=state.reputationGroup==i
+            row(ui.detail,(opened and "− " or "+ ")..A.L(group[1]).." ("..(#group[2]-1)..")",function()
+                state.reputationGroup=not opened and i or nil;render()
+            end,nil,nil,0,30)
+            if opened then
+                local headers=group[2][1]
+                for n=2,#group[2] do
+                    local values={}
+                    for col,v in ipairs(group[2][n]) do
+                        if v~="" then
+                            local prefix=col>1 and headers[col]..": " or ""
+                            values[#values+1]=prefix..linked(v)
+                        end
+                    end
+                    guideLine(table.concat(values,"  •  "))
+                end
+            end
+        end
+        guideLine("Wowhead Forever  •  "..faction[6])
+    end
     function A.DrawSpecials()
         local section=state.specialSection or "Fish"
         if section=="Sleeping bag" then section="Bags & Storage";state.specialSection=section;state.bagGroup="Sleeping bag" end
         local sections={{value="Fish",label="Fish"},{value="Books",label="Books"},{value="Crates",label="Waylaid crates"},{value="Writs",label="Craftsman's Writs"}}
-        for _,name in ipairs({"Camping","Legacy","Skyborne","Bags & Storage"}) do sections[#sections+1]={value=name,label=name} end
+        for _,name in ipairs({"Camping","Legacy","Skyborne","Bags & Storage","Reputation"}) do sections[#sections+1]={value=name,label=name} end
         tabStrip(sections,section,function(value)
             A.CaptureNavigationScroll()
             state.specialSection=value
             ui.detailScroll:SetVerticalScroll(0)
             render()
         end,#sections)
+        if section=="Reputation" then drawReputation();return end
         if section=="Writs" then drawWrits();return end
         if section=="Bags & Storage" then drawStorage();return end
         if section~="Fish" and section~="Books" and section~="Crates" then drawGuide(section);return end
@@ -1990,6 +2071,31 @@ local function bisGuide()
     end
     if state.guideSection=="BiS" then
         heading(selected.class.." • "..selected.spec)
+        tabStrip({{value="guide",label="WH BiS"},{value="calc",label="Automated in-game discovery calculation"}},state.gearListMode or "guide",function(v)
+            state.gearListMode=v;ui.detailScroll:SetVerticalScroll(0);render()
+        end,2)
+        text(A.L("BiS is relative. Chance-based effects (procs) and tier set bonuses can change which item is best for you."),36)
+        if state.gearListMode=="calc" then
+            local choices={}
+            for name,profile in pairs(D.StatProfiles or {}) do
+                if profile.class==selected.class:upper() and profile.spec==selected.spec and D.ProbeLists[name] then choices[#choices+1]=name end
+            end
+            table.sort(choices)
+            if #choices==0 then text("No calculated profile for this specialization.",32);return end
+            local profile=state.gearCalcProfile
+            if not D.StatProfiles[profile] or D.StatProfiles[profile].class~=selected.class:upper() or D.StatProfiles[profile].spec~=selected.spec then profile=choices[1] end
+            local model=state.gearCalcHit or "all hit usable"
+            drawSelectors(ui.detail,{{profile,choices,function(v) state.gearCalcProfile=v end},{model,{"all hit usable","already capped"},function(v) state.gearCalcHit=v end}})
+            local ranks=A.ProbeRankings(profile,model)
+            local names={}
+            for _,slot in ipairs(A.ProbeSlotOrder) do if ranks[slot] then names[#names+1]=slot end end
+            local slot=selectTopic("calculatedSlot",names)
+            for i=1,#(ranks[slot] or {}),2 do
+                local id=ranks[slot][i]
+                row(ui.detail,string.format("#%d  %s  •  %.1f points",(i+1)/2,A.Label("item",id),ranks[slot][i+1]),function() A.OpenLookup("item",id) end,"item",id)
+            end
+            return
+        end
         local options=D.SpecGear[selected.class.."/"..selected.spec] or {}
         local tiers={}
         for _,group in ipairs(D.JournalTiers or {}) do
@@ -2073,9 +2179,28 @@ local function bisGuide()
         end
         if slots[state.bisSlot]==nil then state.bisSlot=ordered[1] end
         for _,slot in ipairs(ordered) do
-                row(ui.journalRail,(state.bisSlot==slot and "|cffffd100" or "")..slot.."|r",function()
-                    state.bisSlot=slot;ui.detailScroll:SetVerticalScroll(0);render()
-                end,nil,nil,0,28)
+            local r=row(ui.journalRail,slot,function()
+                state.bisSlot=slot;ui.detailScroll:SetVerticalScroll(0);render()
+            end,nil,nil,0,28)
+            local accent
+            if slot=="Reals vendor" then
+                accent=Style.Gold
+                r:SetBackdropColor(unpack(Style.BadgeBg))
+                r:SetBackdropBorderColor(unpack(Style.BadgeBorder))
+            elseif slot:match("^Guide loadout") or slot=="Guide table" then
+                accent=Style.Cyan
+                r:SetBackdropColor(unpack(Style.ButtonHoverBg))
+                r:SetBackdropBorderColor(unpack(Style.TabActiveBorder))
+            end
+            if accent then
+                r.accent:SetColorTexture(unpack(accent))
+                r.text:SetTextColor(unpack(accent))
+            end
+            if state.bisSlot==slot then
+                r:SetBackdropColor(unpack(Style.RowSelected))
+                r:SetBackdropBorderColor(unpack(Style.RowSelectedBorder))
+                r.text:SetTextColor(unpack(Style.Title))
+            end
         end
         if state.bisSlot then heading(state.bisSlot) end
         columns({"Item","Guide pick","Tier / set","Source"})
@@ -4444,6 +4569,10 @@ do
             control(r,1,"Change keybinding",x,146,false,changeKeybinding)
             control(r,2,"Reset to F1",x+150,116,false,function() A.Bind("F1");render() end)
             control(r,3,"Clear binding",x+270,124,false,function() A.Bind(nil);render() end)
+            local favKey=GetBindingKey(A.favoriteAction) or A.L("Unbound")
+            local fav=row(ui.detail,A.L("Favorites").."  •  "..favKey,nil,nil,nil,0,34)
+            control(fav,1,"Bind",x,146,false,function() changeKeybinding(true) end)
+            control(fav,2,"Clear binding",x+270,124,false,function() A.Bind(nil,true);render() end)
             heading(A.L("Quest browsing"))
             local function visibilityChanged() state.attune=nil;ui.databaseSearch=nil end
             preference(A.L("Alliance content"),"showAlliance",true,visibilityChanged)
@@ -4452,7 +4581,29 @@ do
             text(A.L("Shared and unknown factions remain visible."),28)
         elseif section=="Tooltips" then
             heading(A.L("Item tooltips"))
-            preference(A.L("Wowhead BiS guide picks"),"showRankTooltips",true)
+            preference("WH BiS","showRankTooltips",true)
+            preference(A.L("Calculated BiS ranks on tooltips"),"showCalculatedBiS",false)
+            local _,wearer=UnitClass("player")
+            local char=A.CharacterGear()
+            local extraClasses=row(ui.detail,A.L("Additional BiS tooltip classes"),nil,nil,nil,0,34)
+            local enabled=0
+            for token,on in pairs(char.extraBiSClasses or {}) do if token~=wearer and on then enabled=enabled+1 end end
+            local caption=(LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[wearer] or wearer).."  +"..enabled.."  v"
+            control(extraClasses,1,caption,extraClasses:GetWidth()-220,210,false,function(self)
+                local options={}
+                for _,class in ipairs(sorted(D.ClassBible)) do
+                    local token=class:upper()
+                    if token~=wearer then
+                        local checked=char.extraBiSClasses and char.extraBiSClasses[token]
+                        options[#options+1]={token,(checked and "[x] " or "[ ] ")..A.L(class)}
+                    end
+                end
+                choose(self,options,function(token)
+                    char.extraBiSClasses=char.extraBiSClasses or {}
+                    char.extraBiSClasses[token]=not char.extraBiSClasses[token] or nil
+                    render()
+                end)
+            end)
             preference(A.L("Weighted gear comparison"),"showComparisonTooltips",true)
             preference(A.L("Show the F1-Forever lookup hint"),"showLookupHint",true)
             preference(A.L("Inventory counts"),"inventoryCounts",true)
@@ -4460,9 +4611,42 @@ do
             control(r,1,(A.CharacterGear().epProfile or "My spec").."  v",r:GetWidth()-400,392,false,function(self)
                 choose(self,A.EPOptions(),function(value) A.CharacterGear().epProfile=value;render() end)
             end)
+            preference("Compare drops with saved gear sets","compareGearSets",false,A.RefreshGearSets)
+            preference("Mark gear-set items in Blizzard bags","markGearSets",false,A.RefreshGearSets)
+            if ForeverDB_Config.compareGearSets or ForeverDB_Config.markGearSets then
+                local sets=A.ReadGearSets()
+                if not sets then text("Equipment Manager data unavailable.",30)
+                elseif not next(sets) then text("Save an equipment set in the character window first.",30)
+                else
+                    local ids={}
+                    for id in pairs(sets) do ids[#ids+1]=id end
+                    table.sort(ids)
+                    local options={{"Off","Off"}}
+                    local healer=A.SetHealingProfile()
+                    if healer then options[#options+1]={"Healing power only",healer.spec.." • "..A.L("Healing power only")} end
+                    local _,class=UnitClass("player")
+                    for _,name in ipairs(A.EPOptions()) do
+                        local p=D.StatProfiles[name]
+                        if p and p.class==class then options[#options+1]={name,name} end
+                    end
+                    for _,id in ipairs(ids) do
+                        local set=sets[id]
+                        local r=row(ui.detail,set.number.."  •  "..set.name,nil,nil,nil,0,34)
+                        if ForeverDB_Config.compareGearSets then
+                        control(r,1,(set.profile or "Off").."  v",r:GetWidth()-400,392,false,function(self)
+                            choose(self,options,function(value)
+                                local entry=(A.CharacterGear().equipmentSets or {})[id]
+                                if entry then entry.profile=value~="Off" and value or nil end
+                                render()
+                            end)
+                        end)
+                        end
+                    end
+                end
+            end
             preference(A.L("Share slot estimates with party or guild"),"epShare",false)
             local sample={"Example tooltip  •  Ring"}
-            if ForeverDB_Config.showRankTooltips~=false then sample[#sample+1]="F1-Forever  •  BiS guide lists" end
+            if ForeverDB_Config.showRankTooltips~=false then sample[#sample+1]="WH BiS" end
             if ForeverDB_Config.showComparisonTooltips~=false then sample[#sample+1]="Feral Cat  •  +4.8 vs equipped" end
             local key=GetBindingKey("CLICK ForeverDBHelpButton:LeftButton")
             if ForeverDB_Config.showLookupHint~=false then sample[#sample+1]=key and ("Press "..key.." • F1-Forever") or "/f1 • F1-Forever" end
