@@ -19,6 +19,13 @@ A.UILocale, A.UILanguageName = "enUS", "English"
 for _, entry in ipairs(A.UILanguages) do
     if entry[1]==initial then A.UILocale,A.UILanguageName=unpack(entry);break end
 end
+if not comments then
+    local requested=config().searchLocale or (GetLocale and GetLocale())
+    A.SearchLocale,A.SearchLanguageName="enUS","English"
+    for _,entry in ipairs(A.UILanguages) do
+        if entry[1]==requested then A.SearchLocale,A.SearchLanguageName=unpack(entry);break end
+    end
+end
 local scriptFonts = {deDE=false, ruRU="Fonts\\FRIZQT___CYR.TTF", koKR="Fonts\\2002.ttf", zhCN="Fonts\\ARKai_T.ttf", zhTW="Fonts\\bLEI00D.ttf"}
 function A.ApplyLocaleFont(region, code)
     code = code or A.UILocale
@@ -73,24 +80,30 @@ local function copyTranslationURL(url, caption)
 end
 function A.CopyTranslationReport() copyTranslationURL(reportURL.."&body=Translation%20files%3A%20"..translationGuide) end
 function A.CopyTranslationGuide() copyTranslationURL(translationGuide, "Help translate on GitHub") end
-function A.SelectInterfaceLanguage(code)
-    if code==A.UILocale then return end
+local function selectLanguage(code,search)
+    if code==(search and A.SearchLocale or A.UILocale) then return end
     local valid=false
     for _,entry in ipairs(A.UILanguages) do if entry[1]==code then valid=true;break end end
     if not valid then return end
     local key=addon:upper().."_RELOAD_LANGUAGE"
     StaticPopupDialogs[key]={
-        text=A.L("Reload interface to apply this language?"),button1=A.L("Reload now"),button2=CANCEL,
+        text=A.L(search and "Reload to apply the database search language?" or "Reload interface to apply this language?"),button1=A.L("Reload now"),button2=CANCEL,
         timeout=0,whileDead=true,hideOnEscape=true,
-        OnAccept=function() config().interfaceLocale=code;ReloadUI() end
+        OnAccept=function() config()[search and "searchLocale" or "interfaceLocale"]=code;ReloadUI() end
     }
     StaticPopup_Show(key)
 end
-function A.ShowLanguageMenu(anchor)
-    if A.languageMenu and A.languageMenu:IsShown() then A.languageMenu:Hide();return end
-    if not A.languageMenu then
+function A.SelectInterfaceLanguage(code) selectLanguage(code,false) end
+function A.ShowLanguageMenu(anchor, search)
+    search=search==true and not comments
+    local slot=search and "searchLanguageMenu" or "languageMenu"
+    if A[slot] and A[slot]:IsShown() then A[slot]:Hide();return end
+    local other=search and A.languageMenu or A.searchLanguageMenu
+    if other then other:Hide() end
+    if not A[slot] then
         local menu=CreateFrame("Frame",nil,anchor,"BackdropTemplate")
-        A.languageMenu=menu
+        A[slot]=menu
+        local active=search and A.SearchLocale or A.UILocale
         menu:SetClampedToScreen(true);menu:SetFrameStrata("FULLSCREEN_DIALOG");menu:SetSize(235,28*#A.UILanguages+8)
         menu:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
         menu:SetBackdropColor(.07,.07,.08,1)
@@ -99,10 +112,10 @@ function A.ShowLanguageMenu(anchor)
             local b=CreateFrame("Button",nil,menu,"UIPanelButtonTemplate")
             b:SetSize(225,26);b:SetPoint("TOP",0,-4-(i-1)*28)
             A.ApplyLocaleFont(b,code)
-            b:SetText((code==A.UILocale and "✓ " or "")..entry[2])
-            b:SetScript("OnClick",function() menu:Hide();A.SelectInterfaceLanguage(code) end)
+            b:SetText((code==active and "✓ " or "")..entry[2])
+            b:SetScript("OnClick",function() menu:Hide();selectLanguage(code,search) end)
         end
     end
-    local menu=A.languageMenu
+    local menu=A[slot]
     menu:SetParent(anchor);menu:ClearAllPoints();menu:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-2);menu:Show()
 end

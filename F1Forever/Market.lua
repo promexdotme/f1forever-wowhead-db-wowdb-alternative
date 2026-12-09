@@ -70,6 +70,17 @@ function A.CrateEstimate(id,options)
         reported=rank=="Artisan",perFavor=spend and favor and spend/favor,net=spend and cash and (spend-cash)/favor}
 end
 
+function A.WritEstimate(id,requested,quantity)
+    local bags,bank=A.CrateHoldings(id)
+    local goodsBags,goodsBank=A.CrateHoldings(requested)
+    local writPrice=A.CrateUnitPrice(id)
+    local unitPrice=A.CrateUnitPrice(requested)
+    local empty=writPrice and math.ceil(writPrice)
+    local materials=unitPrice and math.ceil(unitPrice*quantity)
+    return {owned=bags+bank,goodsBags=goodsBags,goodsBank=goodsBank,ready=goodsBags+goodsBank>=quantity,
+        empty=empty,materials=materials,full=empty and materials and empty+materials}
+end
+
 local function collectListing(job,...)
     local qty,buyout,id=select(3,...),select(10,...),select(17,...)
     if not A.Safe(buyout) or type(buyout)~="number" then return false end

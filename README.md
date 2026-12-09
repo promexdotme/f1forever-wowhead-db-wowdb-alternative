@@ -2,9 +2,9 @@
 
 Hover an item, NPC or quest and press F1 to explore its sources, quest chain or tips in WoW Forever. Browse gear in guide order and see the class, specialization and guide rank on an item tooltip.
 
-Install [F1 Forever from CurseForge](https://www.curseforge.com/wow/addons/f1-forever), or copy F1Forever and F1Forever_ItemNames into the Forever client's Interface/AddOns directory. Type /f1 to open the browser. F1Comments is the standalone quest-tip edition.
+Install [F1 Forever from CurseForge](https://www.curseforge.com/wow/addons/f1-forever), or extract the release ZIP into the Forever client's Interface/AddOns directory, keeping the F1Forever and F1Forever_SearchNames folders together. Type /f1 to open the browser. F1Comments is the standalone quest-tip edition.
 
-10.2.2 adds saved gear-set comparisons, optional bag markers, a Favorites shortcut, and five faction guides under Specials → Reputation.
+10.2.3 adds reviewed item tips, multilingual item, quest and NPC search, an Unknown Sources browser, and auction pricing for Craftsman’s Writs.
 
 ## Help translate
 

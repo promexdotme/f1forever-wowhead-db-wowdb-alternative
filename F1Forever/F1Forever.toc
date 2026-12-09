@@ -4,7 +4,7 @@
 ## Notes: Type /f1 to open. F1 already bound? Settings & Credits > Change keybinding, or Options > AddOns > F1 Forever.
 ## Author: Sarcasm
 ## IconTexture: Interface\AddOns\F1Forever\Media\Icon.tga
-## Version: 10.2.2
+## Version: 10.2.3
 ## LoadSavedVariablesFirst: 1
 ## SavedVariablesPerCharacter: F1Forever_Character
 ## SavedVariables: ForeverDB_Config, ForeverDB_Favorites, F1Forever_Inventory, F1Forever_Market
@@ -22,6 +22,7 @@ Locales/zhCN.lua
 Locales/zhTW.lua
 TipLinks.lua
 Data\Items.lua
+Data\ItemTips.lua
 Data\ItemClasses.lua
 Data\NPCs.lua
 Data\Quests.lua
@@ -73,5 +74,6 @@ ProbeRanks.lua
 GearSets.lua
 UpgradeCheck.lua
 ItemProbe.lua
+QuestGiverIcons.lua
 QuestHover.lua
 Runtime.lua

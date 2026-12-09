@@ -33,58 +33,49 @@ A.index = setmetatable({}, {__index=function(_,key)
 end})
 function A.Key(kind,id) return kind .. ":" .. tostring(id) end
 function A.Entity(kind,id) return D[A.kindTable[kind] or ""] and D[A.kindTable[kind]][id] end
--- The companion is loaded only when an item search needs it. WoW retains
--- loaded addon data until logout or /reload.
-local function loadItemNames()
-    if not F1Forever_ItemNameIndex then
-        local loadAddon = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
-        if loadAddon then loadAddon("F1Forever_ItemNames") end
+-- The companion keeps only the selected search language in memory.
+local clientLocale = GetLocale and GetLocale() or "enUS"
+local searchLocale = A.SearchLocale or clientLocale
+local triedNames
+local function loadSearchNames()
+    if searchLocale=="enUS" or searchLocale=="enGB" then return end
+    if not F1Forever_ItemNameIndex and not triedNames then
+        triedNames=true
+        local loadAddon=C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+        if loadAddon then loadAddon("F1Forever_SearchNames_"..searchLocale) end
     end
-    return F1Forever_ItemNameIndex
+    local index=F1Forever_ItemNameIndex
+    if index and index.locale==searchLocale then return index end
 end
-local function storedItemName(id)
-    local index = F1Forever_ItemNameIndex
-    return index and index.names and index.names[id]
+local function storedName(kind,id)
+    local index=F1Forever_ItemNameIndex
+    if index and index.locale==clientLocale and index[kind] then return index[kind][id] end
 end
-local function displayItemName(id, english)
-    local name = storedItemName(id)
+local function displayItemName(id,english)
+    local name=storedName("item",id)
     if name then return name end
     if C_Item and C_Item.IsItemDataCachedByID and C_Item.GetItemInfo and C_Item.IsItemDataCachedByID(id) then
         return C_Item.GetItemInfo(id) or english
     end
     return english
 end
-local function itemTerms(query, index)
-    if not index then return end
-    local folded = query:gsub("[A-Z]", string.lower):gsub("[\194-\244][\128-\191]*", index.fold)
-    local terms = {}
-    for word in folded:gmatch("%S+") do terms[#terms+1] = word end
-    return terms, folded
+local function foldName(name,index)
+    return name:gsub("[A-Z]",string.lower):gsub("[\194-\244][\128-\191]*",index.fold)
 end
-local function aliasMatches(id, terms, index)
-    local aliases = index and index.aliases[id]
-    if not aliases or not terms or not terms[1] then return false end
-    if not aliases:find(terms[1], 1, true) then return false end
-    if #terms == 1 then return true end
-    for name in aliases:gmatch("[^\n]+") do
-        local matches = true
-        for _, term in ipairs(terms) do
-            if not name:find(term, 1, true) then matches = false; break end
-        end
-        if matches then return true end
-    end
-    return false
+local function matchesTerms(name,terms)
+    for _,term in ipairs(terms) do if not name:find(term,1,true) then return false end end
+    return true
 end
 function A.Name(kind,id)
-    local e = A.Entity(kind,id)
+    local e=A.Entity(kind,id)
     if kind=="item" and e then return displayItemName(id,e.name) end
-    return e and e.name or (kind .. " #" .. tostring(id))
+    return e and (storedName(kind,id) or e.name) or (kind.." #"..tostring(id))
 end
 function A.Item(id)
     local e = D.Items[id] or {}
     local name,link,quality,_,_,_,_,_,_,icon
     if C_Item and C_Item.GetItemInfo then name,link,quality,_,_,_,_,_,_,icon = C_Item.GetItemInfo(id) end
-    return name or storedItemName(id) or e.name or ("Item #"..id), link or ("item:"..id), quality or e.quality or 1, icon or e.icon or 134400
+    return name or storedName("item",id) or e.name or ("Item #"..id), link or ("item:"..id), quality or e.quality or 1, icon or e.icon or 134400
 end
 function A.Label(kind,id)
     if kind=="item" then
@@ -104,6 +95,51 @@ end
 function A.AllEdges()
     local n=0
     return function() n=n+1; if n<=D.Graph.count then return A.Edge(n) end end
+end
+-- Usage and quest objectives alone do not establish how an item is obtained.
+local acquisitionKinds={Drops=true,Sells=true,Contains=true,Rewards=true,Crafts=true,Provides=true,Fished=true}
+local unknownSourceItems
+function A.UnknownSourceItems()
+    if unknownSourceItems then return unknownSourceItems end
+    local recorded={}
+    for _,dungeon in pairs(D.Journal or {}) do
+        for _,loot in pairs(dungeon) do
+            for _,id in ipairs(loot) do recorded[id]=true end
+        end
+    end
+    for _,offers in pairs(D.JournalOffers or {}) do
+        for _,offer in ipairs(offers) do
+            if offer[2] then recorded[offer[1]]=true end
+        end
+    end
+    local items={}
+    for id,item in pairs(D.Items) do
+        local kind
+        if (item.cls or item.class)==9 then
+            kind="Recipes"
+        elseif (item.slot or 0)>0 and (item.level or 0)>=50 and (item.quality or 0)>=3 then
+            kind="Equipment"
+        end
+        local name=(item.name or ""):lower()
+        local internal=name:find("[ph]",1,true) or name:find("[dnt]",1,true)
+            or name:match("%f[%a]unused%f[%A]") or name:match("%f[%a]placeholder%f[%A]")
+            or name:match("^%d+ epic ") or name:match("^qa%s") or name:match("^test%s")
+            or name:match("^deprecated") or name:match("^zzold") or name:match("^npc%s")
+            or name:match("of critical testing") or name:match("test ranged weapon")
+        if kind and name~="" and not internal and not recorded[id] and not (D.FishingLocations or {})[id] then
+            local known
+            for _,ordinal in ipairs(A.EdgesFor("item",id) or {}) do
+                local _,_,targetKind,targetID,relation=A.Edge(ordinal)
+                if targetKind=="item" and targetID==id and acquisitionKinds[relation] then
+                    known=true
+                    break
+                end
+            end
+            if not known then items[#items+1]={id=id,kind=kind,level=item.level or 0} end
+        end
+    end
+    unknownSourceItems=items
+    return items
 end
 function A.InitializeModel()
     ForeverDB_Config = ForeverDB_Config or {}
@@ -171,30 +207,36 @@ function A.NameMatches(name,query,id)
     for term in query:gmatch("%S+") do if not name:find(term,1,true) then return false end end
     return true
 end
-local lastItemQuery, lastIndex, lastTerms, lastFolded
-local function searchAliases(query)
-    local index=loadItemNames()
-    if query~=lastItemQuery or index~=lastIndex then
-        lastTerms,lastFolded=itemTerms(query,index)
-        lastItemQuery,lastIndex=query,index
+local searchableKinds={item=true,quest=true,npc=true}
+local lastQuery,lastIndex,lastTerms,lastFolded
+local function searchTerms(query)
+    local index=loadSearchNames()
+    if not index or not index.fold then return end
+    if query~=lastQuery or index~=lastIndex then
+        lastQuery,lastIndex=query,index
+        lastFolded=foldName(query,index):match("^%s*(.-)%s*$")
+        lastTerms={}
+        for term in lastFolded:gmatch("%S+") do lastTerms[#lastTerms+1]=term end
     end
     return index,lastTerms,lastFolded
 end
 function A.ItemNameMatches(id,query)
     if A.NameMatches(A.Name("item",id),query,id) then return true end
     if tonumber(query) then return false end
-    local index,terms=searchAliases(query)
-    return aliasMatches(id,terms,index)
+    local index,terms=searchTerms(query)
+    local name=index and index.item and index.item[id]
+    return name and matchesTerms(foldName(name,index),terms) or false
 end
 function A.Search(kind,query,gear)
-    local found={}; query=query or ""
+    local found={};query=query or ""
     local entities=D[A.kindTable[kind]] or {}
     local numericID=tonumber(query)
-    local index, terms, folded
-    if kind=="item" then
-        local locale=GetLocale and GetLocale() or "enUS"
-        if (not numericID and query:find("%S")) or (locale~="enUS" and locale~="enGB") then
-            index,terms,folded=searchAliases(query)
+    local index,terms,folded
+    if searchableKinds[kind] then
+        if not numericID and query:find("%S") then
+            index,terms,folded=searchTerms(query)
+        elseif clientLocale==searchLocale then
+            loadSearchNames()
         end
     end
     if numericID then
@@ -204,11 +246,14 @@ function A.Search(kind,query,gear)
         end
         return found
     end
+    local names=index and index[kind]
     for id,e in pairs(entities) do
-        if (not gear or (e.slot or 0)>0) and (A.NameMatches(e.name,query,id) or aliasMatches(id,terms,index)) then
-            local aliases=index and index.aliases[id]
-            local exactAlias=aliases and folded~="" and ("\n"..aliases.."\n"):find("\n"..folded.."\n",1,true)~=nil
-            found[#found+1]={id=id,kind=kind,name=A.Name(kind,id),exactAlias=exactAlias or false}
+        if not gear or (e.slot or 0)>0 then
+            local alias=names and names[id]
+            local normalized=alias and foldName(alias,index)
+            if A.NameMatches(e.name,query,id) or (normalized and matchesTerms(normalized,terms)) then
+                found[#found+1]={id=id,kind=kind,name=A.Name(kind,id),exactAlias=normalized==folded and normalized~=nil}
+            end
         end
     end
     table.sort(found,function(a,b) if a.exactAlias~=b.exactAlias then return a.exactAlias end; if a.name==b.name then return a.id<b.id end return a.name<b.name end)

@@ -1,3 +1,11 @@
+# F1 Forever 10.2.3
+
+- Browse 266 reviewed item tips on item cards, with practical clues about how to use or obtain items.
+- Search item, quest and NPC names in English and your chosen database language. Other name catalogs load on demand.
+- Open Specials → Discoveries to browse equipment and recipes with no recorded source. Availability is unknown.
+- Compare the auction price of an empty writ with the cost of a writ plus all its required goods. An inventory check shows when you have enough goods.
+- Updated talent guides, quest reputation rewards, and quest tips for Rocket Gnomes and Show Me the Money!
+
 # F1 Forever 10.2.2
 
 - WH BiS opens by default. Choose automated rankings on the BiS page and opt in to other classes in tooltip settings.

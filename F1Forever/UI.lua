@@ -4,7 +4,7 @@ local ui, render, selectTab, menu
 local state={tab="Loot Journal",journalLanding=true,query="",page=1,history={},future={},expanded={},filter="All",list=1,pageFilter="All",quality="All qualities",slot="All slots",relation="All"}
 -- One bounded browser history shared by every page; controls stay in the footer.
 local navCurrent,navRestoring,navRendering
-local navKeys={"reputationFaction","reputationGroup","fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","journalQuest",
+local navKeys={"discoveryKind","reputationFaction","reputationGroup","fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","journalQuest",
     "questTree","questTreeDungeon","questFocus","questFocusStep","questFocusRoot","questTrace","questMode",
     "query","page","edgePage","pageFilter","quality","slot","relation","searchScope","dungeonLevel",
     "referencePage","professionSections","recipeTypes","recipeSource","recipeFaction","onlyKnown","openRecipe","availableQuests","rankedSlot","rankHit","professionZone","professionView","professionRange","profession","guideSection","consumeTopic","guideTopic","bisClass","bisSpec","talentClass",
@@ -21,7 +21,7 @@ end
 local function sameNav(a,b)
     if not a or not b then return false end
     if a.tab=="Recipes" and b.tab=="Recipes" and a.pageFilter~=b.pageFilter then return false end
-    local routeKeys={"reputationFaction","reputationGroup","fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","questTree","questFocusStep","questTrace","questMode","page","edgePage","relation","professionView","guideSection","consumeTopic","guideTopic","bisClass","bisSpec","list"}
+    local routeKeys={"discoveryKind","reputationFaction","reputationGroup","fishArea","openFish","writJob","openWrit","bagGroup","openBag","specialSection","settingsSection","dbType","attune","tab","journalLanding","journalCollection","collectionPage","collectionSet","journal","boss","questTree","questFocusStep","questTrace","questMode","page","edgePage","relation","professionView","guideSection","consumeTopic","guideTopic","bisClass","bisSpec","list"}
     for _,k in ipairs(routeKeys) do if a[k]~=b[k] then return false end end
     return (a.entity and a.entity.kind)==(b.entity and b.entity.kind) and (a.entity and a.entity.id)==(b.entity and b.entity.id)
 end
@@ -843,6 +843,9 @@ end
 local function entityDetail(kind,id)
     local e=A.Entity(kind,id)
     A.DrawCardRail(kind,id)
+    if kind=="item" and D.ItemTips and D.ItemTips[id] then
+        A.DrawTipRow(D.ItemTips[id],A.L("Item tip"))
+    end
     if kind=="item" and A.IsFishRecord(id) then A.DrawFishPage(id);return end
     local suffix=""
     if kind~="item" and kind~="recipe" and e and e.level and e.level>0 then
@@ -1083,10 +1086,31 @@ local function drawTalentTrees(c,b)
         node:SetScript("OnClick",nil)
         node:SetScript("OnEnter",function(self)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-            if t.spell then GameTooltip:SetHyperlink("spell:"..t.spell) else GameTooltip:SetText(t.name) end
+            local spell=t.rankSpells and t.rankSpells[math.max(1,t.rank)] or t.spell
+            if spell then GameTooltip:SetHyperlink("spell:"..spell) else GameTooltip:SetText(t.name) end
             GameTooltip:AddLine(A.L(A.L("Build allocation: ")..t.rank.."/"..t.max),1,1,1);GameTooltip:Show()
         end)
         node:SetScript("OnLeave",function() GameTooltip:Hide() end);node:Show()
+    end
+end
+local function drawArticleTalentBuild(classData,nodes,build)
+    if not build.ranks then
+        text(build.unavailable or A.L("Talent tree unavailable for this build."),40)
+        return
+    end
+    if not build.allocation then
+        local talents={}
+        for i,node in ipairs(nodes) do
+            local talent={}
+            for k,v in pairs(node) do talent[k]=v end
+            talent.rank=tonumber(build.ranks:sub(i,i))
+            talents[i]=talent
+        end
+        build.allocation={talents=talents}
+    end
+    drawTalentTrees(classData,build.allocation)
+    if build.calculator then
+        row(ui.detail,A.L("Copy Forever talent calculator link"),function() copyText(build.calculator) end,nil,nil,0,28)
     end
 end
 local function talentGuide(embedded)
@@ -1126,15 +1150,20 @@ local function talentGuide(embedded)
         if #c.quests==0 then text(A.L("No class quest unlocks recorded here yet."),32) end
         return
     end
-    local builds={}
-    for i,b in ipairs(c.builds) do if b.spec==state.talentSpec then builds[#builds+1]={value=i,label="Popular #"..b.rank.." • "..b.points} end end
-    if #builds==0 then text(A.L("No popular sample recorded for this specialization yet."),40);return end
-    state.talentBuild=state.talentBuild or builds[1].value
-    if not embedded then tabStrip(builds,state.talentBuild,function(value) state.talentBuild=value;render() end,3) end
-    local b=c.builds[state.talentBuild]
-    heading(c.name.." • "..b.spec..A.L(" • Level ")..b.level)
-    text(A.L("Popular sample • read-only • not a final recommendation. Snapshot: November 2026."),32)
-    drawTalentTrees(c,b)
+    local builds,options={},{}
+    local specs={state.talentSpec}
+    if state.talentSpec=="Feral Combat" then specs={"Feral Cat","Feral Bear"} end
+    for _,spec in ipairs(specs) do
+        for _,build in ipairs(D.ArticleBuilds[c.name.."/"..spec] or {}) do
+            builds[#builds+1]=build
+            local label=#specs>1 and spec.." • "..build.name or build.name
+            options[#options+1]={value=#builds,label=label}
+        end
+    end
+    if #builds==0 then text(A.L("No imported talent build available for this specialization yet."),40);return end
+    if not builds[state.talentBuild] then state.talentBuild=1 end
+    if not embedded then tabStrip(options,state.talentBuild,function(value) state.talentBuild=value;render() end,3) end
+    drawArticleTalentBuild(c,D.ArticleNodes[c.name],builds[state.talentBuild])
 end
 local function guideReference(ref)
     if type(ref)~="table" or type(ref.id)~="number" or ref.id<=0 then return end
@@ -1642,6 +1671,7 @@ do
         local prefs=ForeverDB_Config[key]
         local function redraw()
             if key=="recipesTable" then state.referencePage=1 end
+            if key=="discoveriesTable" then state.edgePage=1 end
             ui.detailScroll:SetVerticalScroll(0)
             render()
         end
@@ -1713,11 +1743,15 @@ do
             return x<y
         end)
     end
-    local function drawCrateTable(ids)
+    local function auctionPriceToolbar()
         local toolbar=row(ui.detail,A.L("Prices  •  ")..A.PriceProvider()..A.L("  •  Bags + last recorded bank"),nil,nil,nil,0,32)
         local edge=toolbar:GetWidth()
         toolbar.text:SetWidth(math.max(80,edge-300))
         tableButton(toolbar,1,"Price settings",edge-218,111,A.OpenPriceSettings,false)
+        return toolbar
+    end
+    local function drawCrateTable(ids)
+        local toolbar=auctionPriceToolbar()
         local prefs=ForeverDB_Config.crateTable
         if prefs and not prefs.countInName then
             local hidden={}
@@ -1840,7 +1874,7 @@ do
         for id,w in pairs(D.CraftsmanWrits) do
             if job=="All" or w[2]:find(job,1,true) then
                 rows[#rows+1]={id=id,w=w,name=w[5],rep=rep[w[3]],recipient=w[7]~="-" and w[7] or nil,
-                    zone=w[8]~="-" and w[8] or nil}
+                    zone=w[8]~="-" and w[8] or nil,estimate=A.WritEstimate(id,w[4],w[6])}
             end
         end
         table.sort(rows,function(a,b)
@@ -1848,25 +1882,30 @@ do
             if a.name~=b.name then return a.name<b.name end
             return a.id<b.id
         end)
-        local toolbar=heading(A.L("Craftsman's Writs  •  ")..#rows)
+        heading(A.L("Craftsman's Writs  •  ")..#rows)
         local horde=UnitFactionGroup and UnitFactionGroup("player")=="Horde"
         guideLine(A.L("Use the writ to start its daily quest. Deliver the goods with the writ for a Coin Pouch and ")..(horde and A.L("Durotar Supply & Logistics") or A.L("Azeroth Commerce Authority"))..A.L(" reputation."),40)
-        local layout=A.BrowseHeader("writsTable",{"Requested item","Qty","Profession","Rep","Deliver to","Zone"},{.26,.06,.15,.08,.24,.21},toolbar)
+        local toolbar=auctionPriceToolbar()
+        local layout=A.BrowseHeader("writsTable",{"Requested item","Qty","Profession","Rep","Deliver to","Zone","Empty writ","Full writ"},
+            {.24,.075,.12,.06,.15,.145,.105,.105},toolbar)
         A.BrowseSort(layout,rows,function(entry,i)
             local w=entry.w
             if i==1 then return entry.name elseif i==2 then return w[6] elseif i==3 then return w[2]
-            elseif i==4 then return entry.rep elseif i==5 then return entry.recipient else return entry.zone end
+            elseif i==4 then return entry.rep elseif i==5 then return entry.recipient elseif i==6 then return entry.zone
+            elseif i==7 then return entry.estimate.empty else return entry.estimate.full end
         end,function(entry) return entry.name end)
         for _,entry in ipairs(rows) do
-            local id,w=entry.id,entry.w
+            local id,w,cost=entry.id,entry.w,entry.estimate
             local expanded=state.openWrit==id
             local r=row(ui.detail," ",function() state.openWrit=not expanded and id or nil;render() end,"item",id,0,29)
-            A.BrowseCells(layout,r,{(expanded and "- " or "+ ")..entry.name,w[6],w[2],entry.rep,
-                entry.recipient or "Unverified",entry.zone or "Unverified"})
+            A.BrowseCells(layout,r,{(expanded and "- " or "+ ")..A.Name("item",w[4]).." ("..cost.owned..")",
+                w[6]..(cost.ready and (" "..readyCheck) or ""),w[2],entry.rep,
+                entry.recipient or "Unverified",entry.zone or "Unverified",priceText(cost.empty),priceText(cost.full)})
             if expanded then
                 guideLine(inlineGuideLink({kind="item",id=id}).."  •  "..inlineGuideLink({kind="quest",id=w[1],label="Open daily quest"}))
-                local bags,bank=A.CrateHoldings(w[4])
-                guideLine(A.L("Bring ")..w[6].." × "..inlineGuideLink({kind="item",id=w[4]}).."  •  "..bags..A.L(" in bags, ")..bank..A.L(" in last recorded bank"))
+                guideLine(A.L("Bring ")..w[6].." × "..inlineGuideLink({kind="item",id=w[4]}).."  •  "..cost.goodsBags..A.L(" in bags, ")..cost.goodsBank..A.L(" in last recorded bank"))
+                guideLine(A.L("Empty writ").."  "..A.L(priceText(cost.empty)).."  +  "..A.L("Materials").."  "..A.L(priceText(cost.materials))
+                    .."  =  "..A.L("Full writ").."  "..A.L(priceText(cost.full)))
                 local recipes,seen={},{}
                 for _,n in ipairs(A.EdgesFor("item",w[4]) or {}) do
                     local ft,fi,tt,ti,relation=A.Edge(n)
@@ -1936,17 +1975,54 @@ do
         end
         guideLine("Wowhead Forever  •  "..faction[6])
     end
+    function A.DrawUnknownSources()
+        row(ui.detail,A.L("F1 has no recorded acquisition source for these items. Availability is unknown."),nil,nil,nil,0,44)
+        local filter=state.discoveryKind or "All"
+        local entries={}
+        for _,entry in ipairs(A.UnknownSourceItems()) do
+            if filter=="All" or entry.kind==filter then
+                entries[#entries+1]={id=entry.id,kind=A.L(entry.kind),level=entry.level,name=A.Name("item",entry.id)}
+            end
+        end
+        local toolbar=heading(A.L("Unknown Sources").."  •  "..#entries)
+        tableButton(toolbar,3,filter,toolbar:GetWidth()-275,160,function(anchor)
+            choose(anchor,{{"All","All"},{"Equipment","Equipment"},{"Recipes","Recipes"}},function(kind)
+                A.CaptureNavigationScroll()
+                state.discoveryKind=kind
+                state.edgePage=1
+                ui.detailScroll:SetVerticalScroll(0)
+                render()
+            end)
+        end,filter~="All")
+        local layout=A.BrowseHeader("discoveriesTable",{"Item","Item level","Type"},{.64,.16,.20},toolbar)
+        layout.sort=layout.sort or 1
+        local keys={"name","level","kind"}
+        A.BrowseSort(layout,entries,function(entry,column) return entry[keys[column]] end,function(entry) return entry.name end)
+        local size=30
+        local first=math.min(state.edgePage or 1,math.max(1,math.floor((#entries-1)/size)*size+1))
+        state.edgePage=first
+        if #entries==0 then row(ui.detail,A.L("No matches. Try another name, ID, or type.")) end
+        for i=first,math.min(first+size-1,#entries) do
+            local entry=entries[i]
+            local id=entry.id
+            local r=row(ui.detail," ",function() A.Open("item",id) end,"item",id,0,29)
+            A.BrowseCells(layout,r,{A.Label("item",id),entry.level>0 and entry.level or "—",entry.kind})
+        end
+        A.CardPager(#entries,size)
+    end
     function A.DrawSpecials()
         local section=state.specialSection or "Fish"
         if section=="Sleeping bag" then section="Bags & Storage";state.specialSection=section;state.bagGroup="Sleeping bag" end
         local sections={{value="Fish",label="Fish"},{value="Books",label="Books"},{value="Crates",label="Waylaid crates"},{value="Writs",label="Craftsman's Writs"}}
-        for _,name in ipairs({"Camping","Legacy","Skyborne","Bags & Storage","Reputation"}) do sections[#sections+1]={value=name,label=name} end
+        for _,name in ipairs({"Camping","Legacy","Skyborne","Bags & Storage","Reputation","Discoveries"}) do sections[#sections+1]={value=name,label=name} end
         tabStrip(sections,section,function(value)
             A.CaptureNavigationScroll()
             state.specialSection=value
+            if value=="Discoveries" then state.edgePage=1 end
             ui.detailScroll:SetVerticalScroll(0)
             render()
         end,#sections)
+        if section=="Discoveries" then A.DrawUnknownSources();return end
         if section=="Reputation" then drawReputation();return end
         if section=="Writs" then drawWrits();return end
         if section=="Bags & Storage" then drawStorage();return end
@@ -2306,18 +2382,7 @@ local function bisGuide()
                     tabStrip(choices,state.guideChoice,function(value)
                         state.guideChoice=value;ui.detailScroll:SetVerticalScroll(0);render()
                     end,math.min(4,#choices))
-                    if t.ranks and not t.allocation then
-                        local talents={}
-                        for i,node in ipairs(nodes) do
-                            local talent={}
-                            for k,v in pairs(node) do talent[k]=v end
-                            talent.rank=tonumber(t.ranks:sub(i,i))
-                            talents[i]=talent
-                        end
-                        t.allocation={talents=talents}
-                    end
-                    if t.allocation then drawTalentTrees(D.TalentGuides[token],t.allocation)
-                    else text(t.unavailable or A.L("Talent tree unavailable for this build."),40) end
+                    drawArticleTalentBuild(D.TalentGuides[token],nodes,t)
                 end
                 return
             end
@@ -2378,13 +2443,27 @@ local function fitRow(panel,r,minH,pad)
     if want~=current then r:SetHeight(want);panel.y=panel.y+(want-current);panel:SetHeight(math.max(1,panel.y)) end
     return r
 end
+function A.DrawTipRow(body,title)
+    local r=text(body,80)
+    r.text:SetFontObject(TipFont);r.text:SetSpacing(3)
+    r.text:ClearAllPoints();r.text:SetPoint("TOPLEFT",16,-40);r.text:SetWidth(r:GetWidth()-32)
+    r.text:SetTextColor(1,.96,.85,1)
+    if not r.tipTitle then
+        r.tipTitle=label(r,"",15,-10,210,HeadingFont)
+    end
+    r.tipTitle:SetText("|TInterface\\Icons\\INV_Misc_Note_01:18:18|t  |cffffd376"..title.."|r")
+    r.tipTitle:Show()
+    r:SetBackdropColor(.15,.111,.061,1);r:SetBackdropBorderColor(.88,.64,.29,1)
+    r.accent:SetColorTexture(.99,.73,.30,1);r.accent:Show()
+    return fitRow(ui.detail,r,76,55)
+end
 function A.DrawQuestTip(id)
     local tip=D.QuestTips and D.QuestTips[id]
     if tip then
         -- Break at sentence boundaries, preserving decimal coordinates and the shared chat text.
         local body,links=A.LinkedTip(id,tip)
         body=tip:find("\n",1,true) and body or body:gsub("([.!?]) +(%u)","%1\n%2")
-        local r=text(body,80)
+        local r=A.DrawTipRow(body,A.L("Quest tip"))
         if #links>0 then
             r:SetHyperlinksEnabled(true)
             local function point(target)
@@ -2403,17 +2482,7 @@ function A.DrawQuestTip(id)
                 if p and mouse=="LeftButton" then A.Pin(p[3],p[4],p[5]) end
             end)
         end
-        r.text:SetFontObject(TipFont);r.text:SetSpacing(3)
-        r.text:ClearAllPoints();r.text:SetPoint("TOPLEFT",16,-40);r.text:SetWidth(r:GetWidth()-32)
-        r.text:SetTextColor(1,.96,.85,1)
-        if not r.tipTitle then
-            r.tipTitle=label(r,"",15,-10,210,HeadingFont)
-        end
-        r.tipTitle:SetText("|TInterface\\Icons\\INV_Misc_Note_01:18:18|t  |cffffd376"..A.L("Quest tip").."|r")
-        r.tipTitle:Show()
-        r:SetBackdropColor(.15,.111,.061,1);r:SetBackdropBorderColor(.88,.64,.29,1)
-        r.accent:SetColorTexture(.99,.73,.30,1);r.accent:Show()
-        return fitRow(ui.detail,r,76,55)
+        return r
     end
 end
 local function questSideText(side)
@@ -2506,15 +2575,14 @@ local function questOutcomeView(id)
         local gains={}
         if page.xp then gains[#gains+1]=page.xp.." XP" end
         if page.money then gains[#gains+1]=GetCoinTextureString and GetCoinTextureString(page.money) or (page.money.." copper") end
-        for _,rep in ipairs(page.reprewards or {}) do
-            local faction=C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(rep[1])
-            gains[#gains+1]=((faction and faction.name) or (A.L("Faction #")..rep[1])).." "..A.L("reputation").." "..string.format("%+d",rep[2])
-        end
         for _,currency in ipairs(page.currencyrewards or {}) do
             local data=C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(currency[1])
             gains[#gains+1]=currency[2].." × "..((data and data.name) or (A.L("Currency #")..currency[1]))
         end
         if #gains>0 then guideLine(table.concat(gains," • ")) end
+        for _,rep in ipairs(page.reprewards or {}) do
+            guideLine(A.ReputationRewardLabel(rep))
+        end
     end
     for _,qid in ipairs(outcomes.ends) do
         if visible(qid) and (qid~=id or not (page and (page.itemchoices or page.itemrewards))) then
@@ -3215,6 +3283,9 @@ function A.DrawQuestFacts(id,rail,contactPins)
     if q.level and q.level>0 then fact("Level: ",tostring(q.level)) end
     if q.required and q.required>0 then fact("Requires level ",tostring(q.required)) end
     fact("Type: ",facts.type)
+    for _,rep in ipairs(((D.QuestPageRewards or {})[id] or {}).reprewards or {}) do
+        fact("",A.ReputationRewardLabel(rep))
+    end
     local side=questState(id).side
     if side and side~="—" and side~="Unknown" then fact("Side: ",questSideText(side)) end
     if facts.race then
@@ -3646,7 +3717,7 @@ local function professionReference(profession)
                 elseif section=="items" then
                     for _,n in ipairs(A.EdgesFor(kind,id) or {}) do
                         local ft,fi,tt,ti,k=A.Edge(n)
-                        if tt=="item" and ti==id and k=="Crafts" and c.recipes[fi] then
+                        if ft=="recipe" and tt=="item" and ti==id and k=="Crafts" and c.recipes[fi] then
                             source(ft,fi,"Created by: ");acquisitions(ft,fi)
                         elseif ft=="item" and fi==id and k=="Reagent" then source(tt,ti,"Used for: ")
                         elseif tt=="item" and ti==id and k=="Drops" then source(ft,fi,"Dropped by: ") end
@@ -4562,6 +4633,8 @@ do
             local key=GetBindingKey("CLICK ForeverDBHelpButton:LeftButton") or "Unbound"
             local language=row(ui.detail,A.L("Interface language"),nil,nil,nil,0,34)
             control(language,1,A.UILanguageName.."  v",language:GetWidth()-245,230,false,function(self) A.ShowLanguageMenu(self) end)
+            local searchLanguage=row(ui.detail,A.L("Database search language"),nil,nil,nil,0,34)
+            control(searchLanguage,1,A.SearchLanguageName.."  v",searchLanguage:GetWidth()-245,230,false,function(self) A.ShowLanguageMenu(self,true) end)
             row(ui.detail,A.L("Help translate on GitHub"),A.CopyTranslationGuide,nil,nil,0,30)
             heading(A.L("Navigation"))
             local r=row(ui.detail,A.L("Lookup key  •  ")..key,nil,nil,nil,0,34)
@@ -4574,6 +4647,11 @@ do
             control(fav,1,"Bind",x,146,false,function() changeKeybinding(true) end)
             control(fav,2,"Clear binding",x+270,124,false,function() A.Bind(nil,true);render() end)
             heading(A.L("Quest browsing"))
+            local companion=_G["4EVR_NPCon"]
+            if companion then
+                local r=row(ui.detail,"4EVR_NPCon",nil,nil,nil,0,34)
+                control(r,1,"Settings",r:GetWidth()-140,130,false,companion.OpenSettings)
+            end
             local function visibilityChanged() state.attune=nil;ui.databaseSearch=nil end
             preference(A.L("Alliance content"),"showAlliance",true,visibilityChanged)
             preference(A.L("Horde content"),"showHorde",true,visibilityChanged)
@@ -5227,6 +5305,7 @@ function A.Show(deferFirstRender)
     ui.title:SetJustifyH("RIGHT")
     ui.search=CreateFrame("EditBox",nil,ui,"InputBoxTemplate"); ui.search:SetSize(238,27); ui.search:SetPoint("TOPLEFT",22,-149); ui.search:SetAutoFocus(false)
     styleEditBox(ui.search)
+    A.ApplyLocaleFont(ui.search,A.SearchLocale)
     -- Placeholder explains the search; hidden while focused or when text is present.
     ui.searchPlaceholder=ui.search:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     ui.searchPlaceholder:SetPoint("LEFT",ui.search,"LEFT",8,0);ui.searchPlaceholder:SetJustifyH("LEFT")

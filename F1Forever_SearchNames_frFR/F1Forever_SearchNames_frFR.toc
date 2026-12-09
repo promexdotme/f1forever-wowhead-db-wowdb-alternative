@@ -1,0 +1,9 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: F1 Forever - Database Names (frFR)
+## Notes: Localized item, quest and NPC names. Quest and NPC names from QuestieDB.
+## LoadOnDemand: 1
+## DefaultState: enabled
+## Dependencies: F1Forever
+
+Names.lua
